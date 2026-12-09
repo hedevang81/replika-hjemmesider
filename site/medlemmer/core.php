@@ -148,6 +148,7 @@ function rpm_lyt(array $s): array {
   static $faste = null; if ($faste === null) { $faste = is_file(__DIR__.'/sanglinks.php') ? (array)(include __DIR__.'/sanglinks.php') : []; }
   $nk = mb_strtolower(preg_replace('/[^\p{L}\p{N}]+/u', '', (string)($s['titel'] ?? '')));
   foreach ($faste[$nk] ?? [] as $u) { $n = str_contains($u, 'spotify') ? 'Spotify' : 'YouTube'; if (empty($har[$n])) { $out[] = [$n, $u, true]; $har[$n] = 1; } }
+  if (array_key_exists($nk, $faste) && !$faste[$nk]) return $out;   // bevidst uden links
   $q = rawurlencode(trim(($s['titel'] ?? '').' '.($s['kunstner'] ?? '')));
   if (empty($har['Spotify'])) $out[] = ['Spotify', 'https://open.spotify.com/search/'.$q, false];
   if (empty($har['YouTube'])) $out[] = ['YouTube', 'https://www.youtube.com/results?search_query='.$q, false];

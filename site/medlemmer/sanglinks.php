@@ -4,6 +4,7 @@
 // Nøglen er titlen i små bogstaver uden mellemrum og tegn.
 if (!defined('RPM')) { http_response_code(404); exit; }
 return [
+  'åhboogiewoogiewoogie' => [], // Åh Boogie Woogie Woogie – ingen links (tom liste = ingen søgeknapper)
   '9to5' => ['https://open.spotify.com/track/4w3tQBXhn5345eUXDGBWZG', 'https://www.youtube.com/watch?v=UbxUSsFXYo4'], // 9 to 5
   'allrightnow' => ['https://open.spotify.com/track/1gcESexgftSuLuML57Y69q', 'https://www.youtube.com/watch?v=5wiF6b4rxno'], // All Right Now
   'angels' => ['https://open.spotify.com/track/1M2nd8jNUkkwrc1dgBPTJz', 'https://www.youtube.com/watch?v=luwAMFcc2f8'], // Angels
