@@ -147,7 +147,7 @@ function rpm_lyt(array $s): array {
     $out[] = [$n, $u, true]; $har[$n] = 1; }
   static $faste = null; if ($faste === null) { $faste = is_file(__DIR__.'/sanglinks.php') ? (array)(include __DIR__.'/sanglinks.php') : []; }
   $nk = mb_strtolower(preg_replace('/[^\p{L}\p{N}]+/u', '', (string)($s['titel'] ?? '')));
-  foreach ($faste[$nk] ?? [] as $u) { $n = str_contains($u, 'spotify') ? 'Spotify' : 'YouTube'; if (empty($har[$n])) { $out[] = [$n, $u, true]; $har[$n] = 1; } }
+  foreach ($faste[$nk] ?? [] as $u) { $n = str_contains($u, 'spotify') ? 'Spotify' : (str_contains($u, 'yousee') ? 'YouSee' : 'YouTube'); if (empty($har[$n])) { $out[] = [$n, $u, true]; $har[$n] = 1; } }
   if (array_key_exists($nk, $faste) && !$faste[$nk]) return $out;   // bevidst uden links
   $q = rawurlencode(trim(($s['titel'] ?? '').' '.($s['kunstner'] ?? '')));
   if (empty($har['Spotify'])) $out[] = ['Spotify', 'https://open.spotify.com/search/'.$q, false];
@@ -155,7 +155,7 @@ function rpm_lyt(array $s): array {
   return $out;
 }
 function rpm_lyt_html(array $s): string {
-  return implode(' ', array_map(fn($l) => '<a class="lyt'.($l[2] ? ' egen' : '').'" href="'.h($l[1]).'" target="_blank" rel="noopener" title="'.($l[2] ? 'Åbn på ' : 'Søg på ').h($l[0]).'">'.($l[0] === 'Spotify' ? '🟢' : ($l[0] === 'YouTube' ? '▶️' : '🎧')).' '.h($l[0]).'</a>', rpm_lyt($s)));
+  return implode(' ', array_map(fn($l) => '<a class="lyt'.($l[2] ? ' egen' : '').'" href="'.h($l[1]).'" target="_blank" rel="noopener" title="'.($l[2] ? 'Åbn på ' : 'Søg på ').h($l[0]).'">'.($l[0] === 'Spotify' ? '🟢' : ($l[0] === 'YouTube' ? '▶️' : ($l[0] === 'YouSee' ? '🔵' : '🎧'))).' '.h($l[0]).'</a>', rpm_lyt($s)));
 }
 function mail_members(array $users, string $subject, string $body): void {
   foreach (array_unique($users) as $u) if (wants_mail($u)) rpm_mail(user_email($u), $subject, "Hej ".fornavn($u)."\n\n".$body);
