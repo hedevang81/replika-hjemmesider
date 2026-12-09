@@ -145,6 +145,9 @@ function rpm_lyt(array $s): array {
     $h = strtolower((string)parse_url($u, PHP_URL_HOST));
     $n = str_contains($h, 'spotify') ? 'Spotify' : (str_contains($h, 'youtu') ? 'YouTube' : (str_contains($h, 'apple') ? 'Apple Music' : (str_contains($h, 'tidal') ? 'Tidal' : (str_contains($h, 'deezer') ? 'Deezer' : (str_contains($h, 'yousee') ? 'YouSee' : preg_replace('/^www\./', '', $h))))));
     $out[] = [$n, $u, true]; $har[$n] = 1; }
+  static $faste = null; if ($faste === null) { $faste = is_file(__DIR__.'/sanglinks.php') ? (array)(include __DIR__.'/sanglinks.php') : []; }
+  $nk = mb_strtolower(preg_replace('/[^\p{L}\p{N}]+/u', '', (string)($s['titel'] ?? '')));
+  foreach ($faste[$nk] ?? [] as $u) { $n = str_contains($u, 'spotify') ? 'Spotify' : 'YouTube'; if (empty($har[$n])) { $out[] = [$n, $u, true]; $har[$n] = 1; } }
   $q = rawurlencode(trim(($s['titel'] ?? '').' '.($s['kunstner'] ?? '')));
   if (empty($har['Spotify'])) $out[] = ['Spotify', 'https://open.spotify.com/search/'.$q, false];
   if (empty($har['YouTube'])) $out[] = ['YouTube', 'https://www.youtube.com/results?search_query='.$q, false];
