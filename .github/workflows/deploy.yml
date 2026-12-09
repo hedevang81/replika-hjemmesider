@@ -1,0 +1,33 @@
+name: Udrul til Simply
+
+on:
+  push:
+    branches: [main]
+    paths: ['site/**']
+  workflow_dispatch:
+
+concurrency: udrul
+
+jobs:
+  udrul:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload ændrede filer via FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          local-dir: ./site/
+          server-dir: ${{ vars.FTP_DIR || 'public_html/' }}
+          state-name: .replika-udrulning.json
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/data/**
+            **/*-config.php
+            **/invitationskoder.txt
+            **/importer-*.php
+            **/*.zip

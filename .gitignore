@@ -1,0 +1,7 @@
+# Følsomme filer og data – må aldrig i repoet
+**/data/
+*-config.php
+invitationskoder.txt
+hemmelig*.txt
+importer-*.php
+*.zip
