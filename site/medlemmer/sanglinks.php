@@ -62,7 +62,7 @@ return [
   'proudmary' => ['https://open.spotify.com/track/4ppxp8rJB8eOhM9TFm6dK2', 'https://www.youtube.com/watch?v=Gciy9oG5678', 'https://musik.yousee.dk/sang/204236358'], // Proud Mary
   'rabalderstræde' => ['https://open.spotify.com/track/55xW8Cmahhwz0z9MBRWtXV', 'https://www.youtube.com/watch?v=-KCAu7URMPA', 'https://musik.yousee.dk/sang/3903973'], // Rabalderstræde
   'runtoyou' => ['https://open.spotify.com/track/2RWFncSWZEhSRRifqiDNVV', 'https://www.youtube.com/watch?v=nCBASt507WA', 'https://musik.yousee.dk/sang/147635361'], // Run To You
-  'santaclausiscomingtotown' => ['https://open.spotify.com/track/3zwjeUjzAm3rwojZNj05P6', 'https://www.youtube.com/watch?v=76WFkKp8Tjs', 'https://musik.yousee.dk/sang/182918668'], // Santa Claus Is Coming to Town
+  'santaclausiscomingtotown' => ['https://open.spotify.com/track/1f2lkuLldqRzvaFjJdjGXX', 'https://www.youtube.com/watch?v=OsyxFkYZ-aU', 'https://musik.yousee.dk/sang/347047006'], // Santa Claus Is Coming to Town (Mariah Carey)
   'saysomething' => ['https://open.spotify.com/track/6Vc5wAMmXdKIAM7WUoEb7N', 'https://www.youtube.com/watch?v=-2U0Ivkn2Ds', 'https://musik.yousee.dk/sang/127321734'], // Say Something
   'september' => ['https://open.spotify.com/track/2grjqo0Frpf2okIBiifQKs', 'https://www.youtube.com/watch?v=Gs069dndIYk', 'https://musik.yousee.dk/sang/188979830'], // September
   'sevennationarmy' => ['https://open.spotify.com/track/3dPQuX8Gs42Y7b454ybpMR', 'https://www.youtube.com/watch?v=0J2QdDbelmY', 'https://musik.yousee.dk/sang/230616963'], // Seven Nation Army
