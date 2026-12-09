@@ -1,0 +1,13 @@
+{
+  "name": "REPLIKA Backstage",
+  "short_name": "Backstage",
+  "start_url": "/medlemmer/?t=kom",
+  "scope": "/medlemmer/",
+  "display": "standalone",
+  "background_color": "#0b0810",
+  "theme_color": "#0b0810",
+  "icons": [
+    {"src": "/medlemmer/ikon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/medlemmer/ikon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

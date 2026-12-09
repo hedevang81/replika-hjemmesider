@@ -1,0 +1,8 @@
+User-agent: *
+Disallow: /medlemmer/
+Disallow: /booking.php
+Disallow: /kalender.php
+Disallow: /kalender-config.php
+Disallow: /kalender-cache.json
+Disallow: /spillet.php
+Sitemap: https://www.replikapartyband.dk/sitemap.xml
