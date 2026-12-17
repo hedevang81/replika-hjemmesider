@@ -53,7 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   if ($a === 'profil') {
     $mail = trim((string)($_POST['email'] ?? ''));
     if ($mail !== '' && !filter_var($mail, FILTER_VALIDATE_EMAIL)) { flash('E-mailadressen ser forkert ud.', 'err'); go('t=konto'); }
-    locked(function () use ($me, $mail) { $U = load('brugere'); $U[$me]['email'] = $mail; $U[$me]['ingen_mail'] = !empty($_POST['ingen_mail']); if (!empty($_POST['ny_kal']) || empty($U[$me]['kal'])) $U[$me]['kal'] = token(); save('brugere', $U); });
+    locked(function () use ($me, $mail) { $U = load('brugere'); $U[$me]['email'] = $mail; $U[$me]['ingen_mail'] = !empty($_POST['ingen_mail']); if (isset($_POST['adresse'])) $U[$me]['adresse'] = mb_substr(trim((string)$_POST['adresse']), 0, 150); if (!empty($_POST['ny_kal']) || empty($U[$me]['kal'])) $U[$me]['kal'] = token(); save('brugere', $U); });
     flash(!empty($_POST['ny_kal']) ? 'Nyt kalenderlink lavet – det gamle virker ikke længere.' : 'Dine oplysninger er gemt.'); go('t=konto');
   }
   if ($a === 'skiftkode') {
@@ -692,6 +692,7 @@ var save=function(){try{sessionStorage.setItem(k,n.scrollLeft)}catch(e){}};n.add
   <form method="post" class="card"><?= csrf_field() ?><input type="hidden" name="a" value="profil">
     <label>Min e-mail (forespørgsler, nye job og påmindelser)</label><input type="email" name="email" value="<?= h($U[$me]['email'] ?? '') ?>">
     <label class="chk"><input type="checkbox" name="ingen_mail" value="1" <?= !empty($U[$me]['ingen_mail']) ? 'checked' : '' ?>> Send mig ingen mails</label>
+    <label>Min hjemmeadresse (bruges kun til at beregne kørsel i Regnskab – vises ikke for de andre)</label><input name="adresse" value="<?= h($U[$me]['adresse'] ?? '') ?>" placeholder="fx Bæktoftvej 15, 7400 Herning" autocomplete="street-address">
     <p><button class="btn">Gem</button></p>
   </form>
   <div class="card" id="pushcard"><b>📲 Push-beskeder på denne telefon</b>

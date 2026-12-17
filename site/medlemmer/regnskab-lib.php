@@ -56,6 +56,37 @@ function rk_person(array $items, string $aar, string $u): array {
   return $o;
 }
 
+/* ---------- kørsel: afstand fra hjemmeadresse til spillested (OpenStreetMap) ---------- */
+function rk_http_json(string $url): ?array {
+  $ch = curl_init($url);
+  curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_FOLLOWLOCATION => true,
+    CURLOPT_USERAGENT => 'REPLIKA-Backstage/1.0 (booking@replikapartyband.dk)', CURLOPT_HTTPHEADER => ['Accept-Language: da']]);
+  $r = curl_exec($ch); $c = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+  if ($r === false || $c >= 400) return null; $j = json_decode((string)$r, true); return is_array($j) ? $j : null;
+}
+function rk_geo(string $adr): ?array {
+  static $sidst = 0.0; $adr = trim(preg_replace('/\s+/', ' ', str_replace([', Danmark', ' Danmark'], '', $adr)));
+  if ($adr === '') return null; $k = mb_strtolower($adr); $G = load('geo');
+  if (isset($G[$k])) return $G[$k]['p'] ?: null;
+  $forsoeg = [$adr]; $dele = array_map('trim', explode(',', $adr)); while (count($dele) > 1) { array_shift($dele); $forsoeg[] = implode(', ', $dele); }
+  $p = null;
+  foreach ($forsoeg as $q) { $vent = 1.1 - (microtime(true) - $sidst); if ($vent > 0) usleep((int)($vent * 1e6)); $sidst = microtime(true);
+    $j = rk_http_json('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=dk&q='.rawurlencode($q));
+    if ($j === null) return null;   // netværksfejl – gem ikke et "ikke fundet"
+    if (isset($j[0]['lat'])) { $p = [(float)$j[0]['lat'], (float)$j[0]['lon']]; break; } }
+  locked(function () use ($k, $p) { $G = load('geo'); $G[$k] = ['p' => $p, 't' => date('c')]; save('geo', $G); });
+  return $p;
+}
+/* Køreafstand (km, én vej) fra hver hjemmeadresse til stedet – én forespørgsel pr. job */
+function rk_afstande(array $hjem, array $til): array {
+  if (!$hjem) return [];
+  $us = array_keys($hjem); $c = []; foreach ($us as $u) $c[] = $hjem[$u][1].','.$hjem[$u][0]; $c[] = $til[1].','.$til[0];
+  $j = rk_http_json('https://router.project-osrm.org/table/v1/driving/'.implode(';', $c).'?sources='.implode(';', array_keys($us)).'&destinations='.count($us).'&annotations=distance');
+  $out = []; if (!$j || ($j['code'] ?? '') !== 'Ok') return $out;
+  foreach ($us as $i => $u) { $m = $j['distances'][$i][0] ?? null; if ($m !== null) $out[$u] = $m / 1000; }
+  return $out;
+}
+
 /* ---------- bilag ---------- */
 function rk_upload(string $felt, string $aar, string $me): array {
   if (empty($_FILES[$felt]['name'])) return [];
@@ -117,9 +148,32 @@ function rk_post(string $a, string $me): void {
   }
   if ($a === 'rk_km' && $gig !== '') {
     locked(function () use ($gig, $MEDLEMMER) { $R = rk_data();
-      foreach ((array)($_POST['km'] ?? []) as $u => $v) if (isset($MEDLEMMER[$u])) { $k = (int)round(rk_num($v)); if ($k > 0) $R['job'][$gig]['km'][$u] = min($k, 5000); else unset($R['job'][$gig]['km'][$u]); }
+      if (isset($_POST['ture'])) $R['job'][$gig]['ture'] = max(1, min(6, (int)$_POST['ture']));
+      foreach ((array)($_POST['km'] ?? []) as $u => $v) if (isset($MEDLEMMER[$u])) { $k = (int)round(rk_num($v)); $old = (int)($R['job'][$gig]['km'][$u] ?? 0);
+        if ($k !== $old) unset($R['job'][$gig]['km_auto'][$u]); if ($k > 0) $R['job'][$gig]['km'][$u] = min($k, 5000); else unset($R['job'][$gig]['km'][$u]); }
       save('regnskab', $R); });
     flash('Kørsel gemt.'); go($back);
+  }
+  if ($a === 'rk_km_auto') {
+    @set_time_limit(240); global $items;
+    if (!isset($items)) [$items] = all_items();
+    if ($gig !== '' && isset($_POST['ture'])) locked(function () use ($gig) { $R = rk_data(); $R['job'][$gig]['ture'] = max(1, min(6, (int)$_POST['ture'])); save('regnskab', $R); });
+    $U = users(); $mangler = []; $ikke = []; $n = 0; $hjem = [];
+    foreach (array_keys($MEDLEMMER) as $u) { $adr = trim((string)($U[$u]['adresse'] ?? '')); if ($adr === '') { $mangler[$u] = 1; continue; } $p = rk_geo($adr); if ($p) $hjem[$u] = $p; else $ikke[] = fornavn($u).'s hjemmeadresse'; }
+    $R = rk_data(); $nyt = [];
+    foreach (rk_jobs_aar($items, $aar) as $j) { if ($gig !== '' && $j['id'] !== $gig) continue; if ($j['dato'] > date('Y-m-d') && $gig === '') continue;
+      $r = rk_job($j, $R); $alle = []; foreach ($r['grupper'] as $g) $alle = array_merge($alle, rk_spillere($r, $g));
+      $h = array_intersect_key($hjem, array_flip(array_unique($alle)));
+      if ($gig === '') $h = array_filter($h, fn($u) => empty($r['km'][$u]), ARRAY_FILTER_USE_KEY);
+      if (!$h) continue;
+      $sted = job_place($j); $p = $sted !== '' ? rk_geo($sted) : null; if (!$p) { $ikke[] = job_title($j); continue; }
+      $ture = max(1, (int)($R['job'][$j['id']]['ture'] ?? 2));
+      foreach (rk_afstande($h, $p) as $u => $km) { $nyt[$j['id']][$u] = (int)round($km * 2 * $ture); $n++; } }
+    locked(function () use ($nyt) { $R = rk_data(); foreach ($nyt as $id => $km) foreach ($km as $u => $v) { $R['job'][$id]['km'][$u] = $v; $R['job'][$id]['km_auto'][$u] = true; } save('regnskab', $R); });
+    $msg = $n ? 'Kørsel beregnet for '.$n.' kørsler.' : 'Der var ikke noget at beregne.';
+    if ($mangler) $msg .= ' Mangler hjemmeadresse (under Min konto): '.implode(', ', array_map('fornavn', array_keys($mangler))).'.';
+    if ($ikke) $msg .= ' Kunne ikke finde adressen på: '.implode(', ', array_unique($ikke)).'.';
+    flash($msg, $n ? 'ok' : 'err'); go($back);
   }
   if ($a === 'rk_udg' && $gig !== '') {
     $bel = rk_num($_POST['beloeb'] ?? ''); $txt = mb_substr(trim((string)($_POST['tekst'] ?? '')), 0, 200);
@@ -193,6 +247,8 @@ function rk_view(array $items, string $me): void {
   echo '<select class="sm" style="width:auto" onchange="if(this.value)window.open(\'regnskab-print.php?aar='.h($aar).'&u=\'+this.value)"><option value="">Se en andens …</option>';
   foreach ($MEDLEMMER as $u => $m) if ($u !== $me) echo '<option value="'.h($u).'">'.h($m['navn']).'</option>';
   echo '</select><a class="btn sm sec" href="regnskab-print.php?aar='.h($aar).'&u=alle" target="_blank">Bandet samlet</a></p>';
+  $Uu = users(); $udenAdr = array_filter(array_keys($MEDLEMMER), fn($u) => trim((string)($Uu[$u]['adresse'] ?? '')) === '');
+  echo '<form method="post" class="row" style="align-items:center">'.csrf_field().'<input type="hidden" name="a" value="rk_km_auto"><input type="hidden" name="aar" value="'.h($aar).'"><button class="btn sm sec" onclick="this.textContent=\'Beregner – vent lidt …\'">🧭 Beregn kørsel for alle afholdte job</button><span class="muted small">Udfylder tomme km-felter ud fra hver persons hjemmeadresse og 2 ture pr. job.'.($udenAdr ? ' Mangler adresse: '.h(implode(', ', array_map('fornavn', $udenAdr))).' (Min konto).' : '').(in_array($me, $udenAdr, true) ? ' <a href="?t=konto">Tilføj din adresse</a>' : '').'</span></form>';
   if ($tot['mangler'] || $tot['ubilag']) echo '<div class="msg q">'.($tot['mangler'] ? '✏️ '.$tot['mangler'].' afholdte job mangler et bekræftet honorar. ' : '').($tot['ubilag'] ? '📎 '.$tot['ubilag'].' fælles udgifter mangler bilag.' : '').'</div>';
 
   echo '<h3 class="sec-h">Spillejob '.h($aar).' <span class="muted small">· '.count($jobs).' job · honorar i alt '.rk_kr($tot['hon']).' · fælles udgifter '.rk_kr($tot['udg']).'</span></h3>';
@@ -237,8 +293,9 @@ function rk_view(array $items, string $me): void {
     // kørsel
     $alle = []; foreach ($r['grupper'] as $g) $alle = array_merge($alle, rk_spillere($r, $g)); $alle = array_values(array_unique($alle));
     echo '<details'.(isset($F[$me]) && empty($r['km'][$me]) && !$fremtid ? ' open' : '').'><summary>🚗 Kørsel (km tur-retur, kun den der kører)</summary><form method="post" class="rkkm">'.csrf_field().'<input type="hidden" name="a" value="rk_km"><input type="hidden" name="gig" value="'.h($id).'"><input type="hidden" name="aar" value="'.h($aar).'"><div class="grid3">';
-    foreach ($alle as $u) echo '<div><label>'.h(fornavn($u)).'</label><input name="km['.h($u).']" inputmode="numeric" value="'.(int)($r['km'][$u] ?? 0 ?: 0).'" onfocus="if(this.value===\'0\')this.value=\'\'"></div>';
-    echo '</div><p class="muted small">Fradrag '.h(number_format(rk_sats($aar), 2, ',', '.')).' kr. pr. km i '.h($aar).'. Kører I sammen, skriver kun føreren km. Kørsel til øvning tæller ikke her.</p><p><button class="btn sm">Gem kørsel</button></p></form></details>';
+    foreach ($alle as $u) echo '<div><label>'.h(fornavn($u)).(!empty($r['km_auto'][$u]) ? ' <span class="small" title="Beregnet ud fra adresser">🧭</span>' : '').'</label><input name="km['.h($u).']" inputmode="numeric" value="'.(int)($r['km'][$u] ?? 0 ?: 0).'" onfocus="if(this.value===\'0\')this.value=\'\'"></div>';
+    echo '</div><div class="grid3"><div><label>Antal ture tur-retur</label><select name="ture">'; $tu = (int)($R['job'][$id]['ture'] ?? 2); for ($i = 1; $i <= 4; $i++) echo '<option value="'.$i.'"'.($i === $tu ? ' selected' : '').'>'.$i.($i === 2 ? ' (opstilling + aften)' : '').'</option>'; echo '</select></div></div>'
+      .'<p class="muted small">Km er i alt for dagen, fx 2 ture: hjem → sted → hjem om formiddagen og igen om aftenen. Fradrag '.h(number_format(rk_sats($aar), 2, ',', '.')).' kr. pr. km i '.h($aar).'. Kører I sammen, skriver kun føreren km. Kørsel til øvning tæller ikke her.</p><p class="row"><button class="btn sm">Gem kørsel</button><button class="btn sm sec" name="a" value="rk_km_auto" onclick="this.textContent=\'Beregner …\'">🧭 Beregn km ud fra adresser</button></p></form></details>';
     echo '</details>'; }
 
   // egne udgifter
