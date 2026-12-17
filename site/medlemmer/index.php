@@ -10,6 +10,7 @@ header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
 require __DIR__.'/core.php';
 require __DIR__.'/session.php';
+require __DIR__.'/regnskab-lib.php';
 /* Valgt band på Sange-fanen (Partyband/Unplugged) huskes på enheden */
 if (isset($_GET['band']) && in_array($_GET['band'], ['P', 'U'], true)) { setcookie('rpm_band', $_GET['band'], ['expires' => time() + 31536000, 'path' => '/medlemmer/', 'secure' => true, 'samesite' => 'Lax']); $_COOKIE['rpm_band'] = $_GET['band']; }
 
@@ -40,6 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   }
 
   $me = me(); if (!$me) go();
+  if (strpos($a, 'rk_') === 0) { rk_post($a, $me); go('t=rk'); }
 
   if ($a === 'logout') { $_SESSION = []; session_destroy(); go(); }
 
@@ -327,6 +329,7 @@ function job_card(array $j, bool $upcoming): string {
   if (!empty($j['moedetid'])) $m[] = '<b>mødetid '.h($j['moedetid']).'</b>';
   $s .= '<div class="meta">'.implode(' · ', $m).'</div>';
   if (job_place($j) !== '') $s .= '<div class="meta">📍 '.maps(job_place($j)).'</div>';
+  if (!$upcoming && $type !== 'Andet' && $st === 'Bekræftet') $s .= '<div class="meta"><a href="?t=rk&aar='.h(substr($j['dato'], 0, 4)).'#r'.h($id).'">💰 Honorar, udgifter og kørsel</a></div>';
   if ($upcoming && $type !== 'Andet' && $st !== 'Aflyst') {
     $bl = array_values(array_filter($activeBlocks, fn($b) => $b['fra'] <= (($j['slut'] ?? '') ?: $j['dato']) && $b['til'] >= $j['dato']));
     if ($type === 'Unplugged') $bl = array_filter($bl, fn($b) => !empty($b['unplugged']));
@@ -396,6 +399,7 @@ $nUp = count(array_filter($up, fn($i) => $i['type'] !== 'Andet'));
   <a href="?t=sange" class="<?= $tab === 'sange' || $sang ? 'on' : '' ?>">Sange</a>
   <a href="?t=kom" class="<?= $tab === 'kom' && !$ret && !$sang ? 'on' : '' ?>">Kommende<span class="n"><?= $nUp ?></span><?= $openForMe ? '<i class="dot"></i>' : '' ?></a>
   <a href="?t=tid" class="<?= $tab === 'tid' && !$ret ? 'on' : '' ?>">Tidligere<span class="n"><?= count($past) ?></span></a>
+  <a href="?t=rk" class="<?= $tab === 'rk' ? 'on' : '' ?>">Regnskab</a>
   <a href="?t=kal" class="<?= ($tab === 'kal' || $tab === 'blok') && !$ret ? 'on' : '' ?>">Kalender</a>
   <a href="?t=kontakter" class="<?= $tab === 'kontakter' ? 'on' : '' ?>">Kontakter</a>
   <a href="?t=stat" class="<?= $tab === 'stat' ? 'on' : '' ?>">Statistik</a>
@@ -671,6 +675,8 @@ var save=function(){try{sessionStorage.setItem(k,n.scrollLeft)}catch(e){}};n.add
     <div class="card"><b>Byer</b><?= $byer ? $bar(array_slice($byer, 0, 12, true)) : '<p class="muted small">Byer læses fra adressens postnummer.</p>' ?></div>
   </div>
 
+<?php elseif ($tab === 'rk'): rk_view($items, $me); ?>
+
 <?php elseif ($tab === 'konto'): $U = users(); $ical = $SITE_URL.'/medlemmer/ical.php?u='.rawurlencode($me).'&t='.rawurlencode($U[$me]['kal'] ?? ''); ?>
   <h2>Min konto</h2>
   <?php if (is_admin() || $me === 'meldgaard'): ?>
@@ -760,7 +766,7 @@ var save=function(){try{sessionStorage.setItem(k,n.scrollLeft)}catch(e){}};n.add
   if(location.hash.indexOf('#sl-')===0){ const d=document.querySelector(location.hash); if(d){ d.open=true; d.scrollIntoView(); } }
   document.querySelectorAll('[data-tpl]').forEach(sel=>sel.addEventListener('change',()=>{ const src=document.getElementById('tpl-'+sel.value); if(!src) return; const t=sel.form.saetliste;
     if(t.value.trim()&&!confirm('Erstat den nuværende sætliste med "'+sel.options[sel.selectedIndex].text+'"?')){ sel.value=''; return; } t.value=src.value; t._r&&t._r(); sel.value=''; }));
-  if(location.hash){ const el=document.querySelector(location.hash); if(el){ el.querySelectorAll('details').forEach((d,i)=>{ if(i===0) d.open=true; }); } }
+  if(location.hash){ const el=document.querySelector(location.hash); if(el&&!el.classList.contains('rk')){ el.querySelectorAll('details').forEach((d,i)=>{ if(i===0) d.open=true; }); } }
 })();
 
 /* Markér tekst: Fed / Kim / Christina / Sammen – virker på hver linje i markeringen */
