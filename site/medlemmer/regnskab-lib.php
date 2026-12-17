@@ -7,6 +7,21 @@ const RK_KAT = ['Udstyr og instrumenter', 'Vedligehold og reparation', 'Strenge,
 const RK_SPAER = "<?php http_response_code(404); exit; ?>\n";
 const RK_TYPER = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/heic' => 'heic', 'image/heif' => 'heic', 'image/gif' => 'gif', 'application/pdf' => 'pdf'];
 
+const RK_BEF = ['2025' => [2.23, 1.12], '2026' => [3.17, 1.59], '2027' => [2.44, 1.22]];   // befordringsfradrag pr. km: 25–120 km / over 120 km pr. dag
+function rk_bef_dag(float $km, string $aar): float { [$a, $b] = RK_BEF[$aar] ?? end(RK_BEF); return max(0, min($km, 120) - 24) * $a + max(0, $km - 120) * $b; }
+function rk_oevested(): array { global $MEDLEMMER; $U = users(); foreach (admins() as $u) if (trim((string)($U[$u]['adresse'] ?? '')) !== '') return [$u, (string)$U[$u]['adresse']]; return ['', '']; }
+/* Standardantal øvegange: Partyband hver torsdag, Unplugged hver anden mandag (til og med i dag) */
+function rk_oev_std(string $aar, string $g): int { $slut = min(strtotime($aar.'-12-31'), strtotime('today')); $n = 0;
+  for ($t = strtotime($aar.'-01-01'); $t <= $slut; $t += 86400) { $w = (int)date('N', $t); if ($g === 'P' && $w === 4) $n++; if ($g === 'U' && $w === 1) $n++; }
+  return $g === 'U' ? intdiv($n + 1, 2) : $n; }
+function rk_oev(string $aar, string $u): array {
+  $R = rk_data(); $o = $R['oev'][$aar][$u] ?? []; $unpl = in_array($u, members_for('Unplugged'), true);
+  $o += ['p' => rk_oev_std($aar, 'P'), 'u' => $unpl ? rk_oev_std($aar, 'U') : 0, 'km' => null, 'std' => !isset($R['oev'][$aar][$u]['p'])];
+  [$host] = rk_oevested(); if ($u === $host) $o['km'] = 0.0;
+  $dag = $o['km'] !== null ? 2 * (float)$o['km'] : 0.0; $o['dag'] = $dag;
+  $o['fradrag'] = round(((int)$o['p'] + (int)$o['u']) * rk_bef_dag($dag, $aar), 2);
+  return $o;
+}
 function rk_sats(string $aar): float { return RK_KM_SATS[$aar] ?? end(RK_KM_SATS); }
 function rk_kr(float $v): string { $s = number_format($v, 2, ',', '.'); return (substr($s, -3) === ',00' ? substr($s, 0, -3) : $s).' kr.'; }
 function rk_num($v): float { $s = trim(str_replace([' ', 'kr.', 'kr'], '', (string)$v)); if ($s === '') return 0.0;
@@ -67,14 +82,16 @@ function rk_http_json(string $url): ?array {
 function rk_geo(string $adr): ?array {
   static $sidst = 0.0; $adr = trim(preg_replace('/\s+/', ' ', str_replace([', Danmark', ' Danmark'], '', $adr)));
   if ($adr === '') return null; $k = mb_strtolower($adr); $G = load('geo');
-  if (isset($G[$k])) return $G[$k]['p'] ?: null;
+  if (isset($G[$k]) && ($G[$k]['p'] || ($G[$k]['v'] ?? 0) >= 2)) return $G[$k]['p'] ?: null;
   $forsoeg = [$adr]; $dele = array_map('trim', explode(',', $adr)); while (count($dele) > 1) { array_shift($dele); $forsoeg[] = implode(', ', $dele); }
+  if (preg_match('/\b(\d{4})\s+([A-ZÆØÅ][\wæøåÆØÅ-]+)/u', $adr, $m)) { $forsoeg[] = $m[1].' '.$m[2]; $forsoeg[] = $m[2]; }
+  $forsoeg = array_values(array_unique($forsoeg));
   $p = null;
   foreach ($forsoeg as $q) { $vent = 1.1 - (microtime(true) - $sidst); if ($vent > 0) usleep((int)($vent * 1e6)); $sidst = microtime(true);
     $j = rk_http_json('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=dk&q='.rawurlencode($q));
     if ($j === null) return null;   // netværksfejl – gem ikke et "ikke fundet"
     if (isset($j[0]['lat'])) { $p = [(float)$j[0]['lat'], (float)$j[0]['lon']]; break; } }
-  locked(function () use ($k, $p) { $G = load('geo'); $G[$k] = ['p' => $p, 't' => date('c')]; save('geo', $G); });
+  locked(function () use ($k, $p) { $G = load('geo'); $G[$k] = ['p' => $p, 't' => date('c'), 'v' => 2]; save('geo', $G); });
   return $p;
 }
 /* Køreafstand (km, én vej) fra hver hjemmeadresse til stedet – én forespørgsel pr. job */
@@ -160,7 +177,9 @@ function rk_post(string $a, string $me): void {
     if ($gig !== '' && isset($_POST['ture'])) locked(function () use ($gig) { $R = rk_data(); $R['job'][$gig]['ture'] = max(1, min(6, (int)$_POST['ture'])); save('regnskab', $R); });
     $U = users(); $mangler = []; $ikke = []; $n = 0; $hjem = [];
     foreach (array_keys($MEDLEMMER) as $u) { $adr = trim((string)($U[$u]['adresse'] ?? '')); if ($adr === '') { $mangler[$u] = 1; continue; } $p = rk_geo($adr); if ($p) $hjem[$u] = $p; else $ikke[] = fornavn($u).'s hjemmeadresse'; }
-    $R = rk_data(); $nyt = [];
+    $R = rk_data(); $nyt = []; $oevkm = [];
+    [$host, $oadr] = rk_oevested(); $op = $oadr !== '' ? rk_geo($oadr) : null;
+    if ($op && $gig === '') { $h = array_filter($hjem, fn($u) => $u !== $host && !isset($R['oev'][$aar][$u]['km']), ARRAY_FILTER_USE_KEY); foreach (rk_afstande($h, $op) as $u => $km) $oevkm[$u] = round($km, 1); }
     foreach (rk_jobs_aar($items, $aar) as $j) { if ($gig !== '' && $j['id'] !== $gig) continue; if ($j['dato'] > date('Y-m-d') && $gig === '') continue;
       $r = rk_job($j, $R); $alle = []; foreach ($r['grupper'] as $g) $alle = array_merge($alle, rk_spillere($r, $g));
       $h = array_intersect_key($hjem, array_flip(array_unique($alle)));
@@ -169,11 +188,20 @@ function rk_post(string $a, string $me): void {
       $sted = job_place($j); $p = $sted !== '' ? rk_geo($sted) : null; if (!$p) { $ikke[] = job_title($j); continue; }
       $ture = max(1, (int)($R['job'][$j['id']]['ture'] ?? 2));
       foreach (rk_afstande($h, $p) as $u => $km) { $nyt[$j['id']][$u] = (int)round($km * 2 * $ture); $n++; } }
-    locked(function () use ($nyt) { $R = rk_data(); foreach ($nyt as $id => $km) foreach ($km as $u => $v) { $R['job'][$id]['km'][$u] = $v; $R['job'][$id]['km_auto'][$u] = true; } save('regnskab', $R); });
+    locked(function () use ($nyt, $oevkm, $aar) { $R = rk_data(); foreach ($nyt as $id => $km) foreach ($km as $u => $v) { $R['job'][$id]['km'][$u] = $v; $R['job'][$id]['km_auto'][$u] = true; }
+      foreach ($oevkm as $u => $v) $R['oev'][$aar][$u]['km'] = $v; save('regnskab', $R); });
+    if ($oevkm) $n += count($oevkm);
     $msg = $n ? 'Kørsel beregnet for '.$n.' kørsler.' : 'Der var ikke noget at beregne.';
     if ($mangler) $msg .= ' Mangler hjemmeadresse (under Min konto): '.implode(', ', array_map('fornavn', array_keys($mangler))).'.';
     if ($ikke) $msg .= ' Kunne ikke finde adressen på: '.implode(', ', array_unique($ikke)).'.';
     flash($msg, $n ? 'ok' : 'err'); go($back);
+  }
+  if ($a === 'rk_oev') {
+    locked(function () use ($aar, $MEDLEMMER) { $R = rk_data();
+      foreach ((array)($_POST['oev'] ?? []) as $u => $v) if (isset($MEDLEMMER[$u])) { foreach (['p', 'u'] as $g) if (isset($v[$g])) $R['oev'][$aar][$u][$g] = max(0, min(150, (int)$v[$g]));
+        if (isset($v['km']) && trim((string)$v['km']) !== '') $R['oev'][$aar][$u]['km'] = max(0, rk_num($v['km'])); }
+      save('regnskab', $R); });
+    flash('Øvekørsel gemt.'); go('t=rk&aar='.$aar.'#oev');
   }
   if ($a === 'rk_udg' && $gig !== '') {
     $bel = rk_num($_POST['beloeb'] ?? ''); $txt = mb_substr(trim((string)($_POST['tekst'] ?? '')), 0, 200);
@@ -297,6 +325,18 @@ function rk_view(array $items, string $me): void {
     echo '</div><div class="grid3"><div><label>Antal ture tur-retur</label><select name="ture">'; $tu = (int)($R['job'][$id]['ture'] ?? 2); for ($i = 1; $i <= 4; $i++) echo '<option value="'.$i.'"'.($i === $tu ? ' selected' : '').'>'.$i.($i === 2 ? ' (opstilling + aften)' : '').'</option>'; echo '</select></div></div>'
       .'<p class="muted small">Km er i alt for dagen, fx 2 ture: hjem → sted → hjem om formiddagen og igen om aftenen. Fradrag '.h(number_format(rk_sats($aar), 2, ',', '.')).' kr. pr. km i '.h($aar).'. Kører I sammen, skriver kun føreren km. Kørsel til øvning tæller ikke her.</p><p class="row"><button class="btn sm">Gem kørsel</button><button class="btn sm sec" name="a" value="rk_km_auto" onclick="this.textContent=\'Beregner …\'">🧭 Beregn km ud fra adresser</button></p></form></details>';
     echo '</details>'; }
+
+  // øvekørsel
+  [$host] = rk_oevested(); $sats = RK_BEF[$aar] ?? end(RK_BEF);
+  echo '<h3 class="sec-h" id="oev">Kørsel til øvning '.h($aar).' <span class="muted small">· befordringsfradrag</span></h3>';
+  echo '<form method="post" class="card">'.csrf_field().'<input type="hidden" name="a" value="rk_oev"><input type="hidden" name="aar" value="'.h($aar).'">';
+  echo '<p class="muted small" style="margin-top:0">Partyband øver hver torsdag og Unplugged hver anden mandag'.($host ? ' hos '.h(fornavn($host)) : '').'. Det er et fast sted, så det tæller som kørsel mellem hjem og arbejde: fradrag for km over 24 pr. dag ('.h(number_format($sats[0], 2, ',', '.')).' kr./km op til 120 km, '.h(number_format($sats[1], 2, ',', '.')).' kr. derover). Antal øvegange er foreslået ud fra kalenderen – ret dem til det faktiske antal (fx aflyste øvninger og ferier).</p>';
+  echo '<table class="lg rkt"><tr><th>Hvem</th><th>Km én vej</th><th>Øvegange Partyband</th><th>Øvegange Unplugged</th><th>Fradrag</th></tr>';
+  foreach ($MEDLEMMER as $u => $m) { $o = rk_oev($aar, $u); $unpl = in_array($u, members_for('Unplugged'), true);
+    echo '<tr'.($u === $me ? ' class="me"' : '').'><td>'.h(fornavn($u)).'</td><td>'.($u === $host ? '<span class="muted">øver hjemme</span>' : '<input name="oev['.h($u).'][km]" inputmode="decimal" value="'.h($o['km'] !== null ? str_replace('.', ',', (string)$o['km']) : '').'" style="width:80px;min-height:0;padding:5px 8px">').'</td>'
+      .'<td><input name="oev['.h($u).'][p]" inputmode="numeric" value="'.(int)$o['p'].'" style="width:64px;min-height:0;padding:5px 8px"></td><td>'.($unpl ? '<input name="oev['.h($u).'][u]" inputmode="numeric" value="'.(int)$o['u'].'" style="width:64px;min-height:0;padding:5px 8px">' : '<span class="muted">–</span>').'</td>'
+      .'<td><b>'.($o['km'] === null ? '<span class="muted">mangler km</span>' : ($o['fradrag'] > 0 ? rk_kr($o['fradrag']) : '0 kr.')).'</b>'.($o['km'] !== null && $o['dag'] > 0 && $o['dag'] <= 24 ? ' <span class="muted small">(under 24 km/dag)</span>' : '').'</td></tr>'; }
+  echo '</table><p class="row"><button class="btn sm">Gem øvekørsel</button></p><p class="muted small">Fradraget skrives særskilt på årsopgørelsen (rubrik 51, kørsel mellem hjem og arbejde) og er ikke med i resultatet ovenfor. Har man samme dag også kørt til sit almindelige arbejde, lægges km sammen for dagen.</p></form>';
 
   // egne udgifter
   echo '<h3 class="sec-h" id="egne">Personlige udgifter '.h($aar).'</h3>';

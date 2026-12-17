@@ -61,6 +61,11 @@ td.n,th.n{text-align:right;white-space:nowrap}tr.sum td{font-weight:700;border-t
 
   <h2>Resultat <?= h($aar) ?></h2>
   <div class="res"><span>Honorar (1)</span><b><?= rk_kr($p['ind']) ?></b><span>Fælles udgifter (2)</span><b>− <?= rk_kr($p['udg']) ?></b><span>Egne udgifter (3)</span><b>− <?= rk_kr($p['egne_sum']) ?></b><span>Kørsel (4)</span><b>− <?= rk_kr($p['km_kr']) ?></b><span class="t">Resultat</span><b class="t"><?= rk_kr($p['resultat']) ?></b></div>
+  <?php $o = rk_oev($aar, $u); ?>
+  <h2>5. Kørsel til øvning – befordringsfradrag (særskilt)</h2>
+  <table><tr><th>Øvegange</th><th class="n">Km én vej</th><th class="n">Km pr. dag</th><th class="n">Fradrag</th></tr>
+  <tr><td>Partyband <?= (int)$o['p'] ?><?= $o['u'] ? ' · Unplugged '.(int)$o['u'] : '' ?> = <?= (int)$o['p'] + (int)$o['u'] ?> dage</td><td class="n"><?= $o['km'] === null ? '<span class="mangler">mangler</span>' : h(str_replace('.', ',', (string)$o['km'])) ?></td><td class="n"><?= h(str_replace('.', ',', (string)$o['dag'])) ?></td><td class="n"><b><?= rk_kr($o['fradrag']) ?></b></td></tr></table>
+  <p class="note" style="margin-top:4px">Skrives i rubrik 51 (kørsel mellem hjem og arbejde) – ikke en del af resultatet ovenfor. Kun km over 24 pr. dag giver fradrag.</p>
 <?php endif; ?>
 <p class="note">Opgørelsen er lavet ud fra de tal og bilag, bandet har registreret i REPLIKA Backstage. Kontant honorar er skattepligtig indkomst. Hvor tallene skal stå på årsopgørelsen (fx overskud af virksomhed eller honorar/B-indkomst), afhænger af den enkeltes forhold – spørg Skattestyrelsen eller en revisor ved tvivl. Gem opgørelsen og bilagene i mindst 5 år.</p>
 </main></body></html>
