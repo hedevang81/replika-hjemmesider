@@ -286,7 +286,7 @@ function rk_view(array $items, string $me): void {
     $type = $j['type'] ?? 'Partyband'; $tc = $type === 'Hele aftenen' ? 'Hele' : $type; $fremtid = $j['dato'] >= $TODAY;
     $status = $hon <= 0 ? '<span class="tag t-Q">mangler honorar</span>' : (!empty($r['fra_job']) ? '<span class="tag t-Q">bekræft honorar</span>' : '');
     echo '<details class="card rk" id="r'.h($id).'"><summary><span class="rkd">'.h(dk($j['dato'], false)).'</span> <span class="tag t-'.h($tc).'">'.h($type).'</span><b>'.h(job_title($j)).'</b>'.$status
-      .'<span class="rkr">'.($hon > 0 ? '<span class="rks">'.rk_kr($hon).($udg > 0 ? ' <small class="muted">− '.rk_kr($udg).'</small>' : '').'</span>'.(isset($F[$me]) ? '<span class="rkm">din andel '.rk_kr($F[$me]['ind'] - $F[$me]['udg']).'</span>' : '') : '').'</span></summary>';
+      .'<span class="rkr">'.($hon > 0 ? '<span class="rks">'.rk_kr($hon).($udg > 0 ? ' <small class="muted">− '.rk_kr($udg).'</small>' : '').'</span>'.(isset($F[$me]) ? '<span class="rkm">din andel '.rk_kr($F[$me]['ind'] - $F[$me]['udg']).'</span>' : '') : '').(!empty($r['km'][$me]) ? '<span class="rkm">🚗 '.(int)$r['km'][$me].' km</span>' : '').'</span></summary>';
     if (job_place($j) !== '') echo '<div class="meta">📍 '.h(job_place($j)).($fremtid ? ' · <i>kommende job</i>' : '').'</div>';
     // honorar
     echo '<form method="post" enctype="multipart/form-data" class="rkf">'.csrf_field().'<input type="hidden" name="a" value="rk_job"><input type="hidden" name="gig" value="'.h($id).'"><input type="hidden" name="aar" value="'.h($aar).'">';
@@ -325,6 +325,18 @@ function rk_view(array $items, string $me): void {
     echo '</div><div class="grid3"><div><label>Antal ture tur-retur</label><select name="ture">'; $tu = (int)($R['job'][$id]['ture'] ?? 2); for ($i = 1; $i <= 4; $i++) echo '<option value="'.$i.'"'.($i === $tu ? ' selected' : '').'>'.$i.($i === 2 ? ' (opstilling + aften)' : '').'</option>'; echo '</select></div></div>'
       .'<p class="muted small">Km er i alt for dagen, fx 2 ture: hjem → sted → hjem om formiddagen og igen om aftenen. Fradrag '.h(number_format(rk_sats($aar), 2, ',', '.')).' kr. pr. km i '.h($aar).'. Kører I sammen, skriver kun føreren km. Kørsel til øvning tæller ikke her.</p><p class="row"><button class="btn sm">Gem kørsel</button><button class="btn sm sec" name="a" value="rk_km_auto" onclick="this.textContent=\'Beregner …\'">🧭 Beregn km ud fra adresser</button></p></form></details>';
     echo '</details>'; }
+
+  // kørsel til spillejob – samlet oversigt
+  echo '<h3 class="sec-h" id="kjob">Kørsel til spillejob '.h($aar).' <span class="muted small">· '.h(number_format(rk_sats($aar), 2, ',', '.')).' kr./km</span></h3><div class="card" style="overflow-x:auto"><table class="lg rkt"><tr><th>Job</th>';
+  foreach ($MEDLEMMER as $u => $m) echo '<th'.($u === $me ? ' style="color:var(--gold)"' : '').'>'.h(fornavn($u)).'</th>';
+  echo '</tr>'; $sumkm = [];
+  foreach ($jobs as $j) { if ($j['dato'] > $TODAY) continue; $r = rk_job($j, $R); $tu = (int)($r['ture'] ?? ($R['job'][$j['id']]['ture'] ?? 2));
+    echo '<tr><td><a href="#r'.h($j['id']).'" onclick="var d=document.getElementById(\'r'.h($j['id']).'\');if(d)d.open=true">'.h(date('j/n', strtotime($j['dato']))).' '.h(mb_strimwidth(job_title($j), 0, 26, '…')).'</a> <span class="muted small">'.$tu.'×</span></td>';
+    foreach ($MEDLEMMER as $u => $m) { $k = (int)($r['km'][$u] ?? 0); $sumkm[$u] = ($sumkm[$u] ?? 0) + $k; echo '<td>'.($k ? number_format($k, 0, ',', '.') : '<span class="muted">–</span>').'</td>'; }
+    echo '</tr>'; }
+  echo '<tr><td><b>Km i alt</b></td>'; foreach ($MEDLEMMER as $u => $m) echo '<td><b>'.number_format($sumkm[$u] ?? 0, 0, ',', '.').'</b></td>'; echo '</tr>';
+  echo '<tr><td><b>Fradrag</b></td>'; foreach ($MEDLEMMER as $u => $m) echo '<td><b>'.rk_kr(round(($sumkm[$u] ?? 0) * rk_sats($aar), 2)).'</b></td>'; echo '</tr></table>';
+  echo '<p class="muted small">Km tur-retur fra hver persons bopæl, 2 ture pr. job (opstilling om formiddagen + aftenen). Kører I sammen, sættes passagerens km til 0 under jobbet. Indgår i resultatet og årsopgørelsens afsnit 4.</p></div>';
 
   // øvekørsel
   [$host] = rk_oevested(); $sats = RK_BEF[$aar] ?? end(RK_BEF);
