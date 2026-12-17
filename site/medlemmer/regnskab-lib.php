@@ -90,7 +90,10 @@ function rk_bilag_html(array $ids, bool $slet = false, string $ref = ''): string
   return $o;
 }
 function rk_fil(string $navn = 'bilag'): string {
-  return '<label>Bilag – tag et billede, vælg et foto eller vedhæft en fil/skærmprint</label><input type="file" name="'.$navn.'[]" accept="image/*,application/pdf" multiple data-bilag>';
+  return '<label>Bilag</label>'.rk_filknap($navn, false);
+}
+function rk_filknap(string $navn = 'bilag', bool $auto = true): string {
+  return '<span class="filrow"><label class="filbtn'.($auto ? ' sm' : '').'"><input type="file" name="'.$navn.'[]" accept="image/*,application/pdf" multiple data-bilag'.($auto ? ' data-auto' : '').'>📎 '.($auto ? 'Tilføj bilag' : 'Tag billede eller vælg fil').'</label><span class="filnavn muted small">'.($auto ? '' : 'Foto, PDF eller skærmprint').'</span></span>';
 }
 
 /* ---------- handlinger ---------- */
@@ -199,7 +202,7 @@ function rk_view(array $items, string $me): void {
     $type = $j['type'] ?? 'Partyband'; $tc = $type === 'Hele aftenen' ? 'Hele' : $type; $fremtid = $j['dato'] >= $TODAY;
     $status = $hon <= 0 ? '<span class="tag t-Q">mangler honorar</span>' : (!empty($r['fra_job']) ? '<span class="tag t-Q">bekræft honorar</span>' : '');
     echo '<details class="card rk" id="r'.h($id).'"><summary><span class="rkd">'.h(dk($j['dato'], false)).'</span> <span class="tag t-'.h($tc).'">'.h($type).'</span><b>'.h(job_title($j)).'</b>'.$status
-      .'<span class="rks">'.($hon > 0 ? rk_kr($hon) : '–').($udg > 0 ? ' <small class="muted">− '.rk_kr($udg).'</small>' : '').'</span>'.(isset($F[$me]) ? '<span class="rkm">din andel '.rk_kr($F[$me]['ind'] - $F[$me]['udg']).'</span>' : '').'</summary>';
+      .'<span class="rkr">'.($hon > 0 ? '<span class="rks">'.rk_kr($hon).($udg > 0 ? ' <small class="muted">− '.rk_kr($udg).'</small>' : '').'</span>'.(isset($F[$me]) ? '<span class="rkm">din andel '.rk_kr($F[$me]['ind'] - $F[$me]['udg']).'</span>' : '') : '').'</span></summary>';
     if (job_place($j) !== '') echo '<div class="meta">📍 '.h(job_place($j)).($fremtid ? ' · <i>kommende job</i>' : '').'</div>';
     // honorar
     echo '<form method="post" enctype="multipart/form-data" class="rkf">'.csrf_field().'<input type="hidden" name="a" value="rk_job"><input type="hidden" name="gig" value="'.h($id).'"><input type="hidden" name="aar" value="'.h($aar).'">';
@@ -224,7 +227,7 @@ function rk_view(array $items, string $me): void {
     echo '<h4>Fælles udgifter</h4>';
     foreach ($r['udg'] as $x) { echo '<div class="rku"><div><b>'.h($x['tekst']).'</b> · '.rk_kr((float)$x['beloeb']).' <span class="muted small">· betalt af '.h(fornavn($x['betalt_af'])).' · deles af '.h($navne(rk_spillere($r, $x['g'] ?? 'P'))).'</span></div>'
       .'<div class="bils">'.rk_bilag_html($x['bilag'] ?? [], true, 'r'.$id).(empty($x['bilag']) ? '<span class="warn small">Mangler bilag</span>' : '').'</div>'
-      .'<form method="post" enctype="multipart/form-data" class="row">'.csrf_field().'<input type="hidden" name="a" value="rk_udg_bilag"><input type="hidden" name="gig" value="'.h($id).'"><input type="hidden" name="aar" value="'.h($aar).'"><input type="hidden" name="id" value="'.h($x['id']).'"><input type="file" name="bilag[]" accept="image/*,application/pdf" multiple data-bilag data-auto style="flex:1"></form>'
+      .'<form method="post" enctype="multipart/form-data" class="row">'.csrf_field().'<input type="hidden" name="a" value="rk_udg_bilag"><input type="hidden" name="gig" value="'.h($id).'"><input type="hidden" name="aar" value="'.h($aar).'"><input type="hidden" name="id" value="'.h($x['id']).'">'.rk_filknap().'</form>'
       .(($x['af'] === $me || is_admin()) ? '<form method="post" onsubmit="return confirm(\'Slet udgiften?\')">'.csrf_field().'<input type="hidden" name="a" value="rk_udg_slet"><input type="hidden" name="gig" value="'.h($id).'"><input type="hidden" name="aar" value="'.h($aar).'"><input type="hidden" name="id" value="'.h($x['id']).'"><button class="btn sm del">Slet</button></form>' : '').'</div>'; }
     echo '<details><summary>+ Tilføj fælles udgift</summary><form method="post" enctype="multipart/form-data">'.csrf_field().'<input type="hidden" name="a" value="rk_udg"><input type="hidden" name="gig" value="'.h($id).'"><input type="hidden" name="aar" value="'.h($aar).'">'
       .'<div class="grid3"><div><label>Hvad</label><input name="tekst" required placeholder="fx leje af lys, færge, forplejning"></div><div><label>Beløb (kr.)</label><input name="beloeb" inputmode="decimal" required></div><div><label>Betalt af</label><select name="betalt_af">';
@@ -252,14 +255,16 @@ function rk_view(array $items, string $me): void {
     echo '<details class="card"'.($u === $me ? ' open' : '').'><summary><b>'.h(navn($u)).'</b> <span class="muted small">· '.count($es).' udgifter · '.rk_kr($sum).'</span></summary>';
     foreach ($es as $e) { $kan = $e['bruger'] === $me || is_admin();
       echo '<div class="rku"><div><span class="muted small">'.h(dk($e['dato'], false)).'</span> <b>'.h($e['tekst']).'</b> · '.rk_kr((float)$e['beloeb']).' <span class="muted small">· '.h($e['kat']).'</span></div><div class="bils">'.rk_bilag_html($e['bilag'] ?? [], $kan, 'egne').(empty($e['bilag']) ? '<span class="warn small">Mangler bilag</span>' : '').'</div>';
-      if ($kan) echo '<form method="post" enctype="multipart/form-data" class="row">'.csrf_field().'<input type="hidden" name="a" value="rk_egen_bilag"><input type="hidden" name="aar" value="'.h($aar).'"><input type="hidden" name="id" value="'.h($e['id']).'"><input type="file" name="bilag[]" accept="image/*,application/pdf" multiple data-bilag data-auto style="flex:1"></form>'
+      if ($kan) echo '<form method="post" enctype="multipart/form-data" class="row">'.csrf_field().'<input type="hidden" name="a" value="rk_egen_bilag"><input type="hidden" name="aar" value="'.h($aar).'"><input type="hidden" name="id" value="'.h($e['id']).'">'.rk_filknap().'</form>'
         .'<form method="post" onsubmit="return confirm(\'Slet udgiften og dens bilag?\')">'.csrf_field().'<input type="hidden" name="a" value="rk_egen_slet"><input type="hidden" name="aar" value="'.h($aar).'"><input type="hidden" name="id" value="'.h($e['id']).'"><button class="btn sm del">Slet</button></form>';
       echo '</div>'; }
     echo '</details>'; }
   echo '<p class="muted small" style="margin-top:18px">Bilag gemmes sikkert bag login og nummereres automatisk (B-'.h($aar).'-001 osv.). Gem regnskabet i mindst 5 år. Backstage er et hjælpeværktøj – placeringen på årsopgørelsen afgør hver enkelt selv, evt. med en revisor.</p>';
   ?>
 <style>
-.rk summary{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;cursor:pointer;list-style:none}.rk summary::-webkit-details-marker{display:none}.rkd{color:var(--mut);font-size:13px;min-width:64px}.rks{margin-left:auto;font-weight:700}.rkm{width:100%;text-align:right;font-size:12.5px;color:var(--gold)}
+.rk summary{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;cursor:pointer;list-style:none}.rk summary::-webkit-details-marker{display:none}.rkd{color:var(--mut);font-size:13px;min-width:64px}.rkr{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;line-height:1.3}.rks{font-weight:700;white-space:nowrap}.rkm{font-size:12.5px;color:var(--gold);white-space:nowrap}
+.grid2>*,.grid3>*{min-width:0}input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;display:block;min-height:44px;text-align:left}input:not([type=checkbox]):not([type=file]),select{min-height:44px}.ck input{min-height:0}
+.filrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0}.filbtn{position:relative;display:inline-flex;align-items:center;gap:6px;margin:0;padding:10px 14px;border:1px dashed var(--gold);border-radius:10px;color:var(--gold);font-size:14px;font-weight:600;cursor:pointer}.filbtn.sm{padding:5px 10px;font-size:13px}.filbtn input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .rk[open]>summary{margin-bottom:8px}.rk h4{margin:14px 0 6px;font-size:14px;color:var(--gold)}.rkt{font-size:13px}.rkt td,.rkt th{text-align:right;white-space:nowrap;padding:5px 4px}.rkt td:first-child,.rkt th:first-child{text-align:left}.rkt tr.me td{color:var(--gold)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.ck{display:inline-flex;align-items:center;gap:6px;margin:0;padding:5px 10px;border:1px solid var(--line);border-radius:999px;color:var(--txt);font-size:13px}.ck input{width:auto}
 .bils{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.bil{display:inline-flex;align-items:center;gap:6px;background:#0f0d15;border:1px solid var(--line);border-radius:10px;padding:4px 8px;font-size:13px}.bil img{width:38px;height:38px;object-fit:cover;border-radius:6px;display:block}.bil form{display:inline}.bil .x{background:none;border:0;color:var(--red);font-size:17px;cursor:pointer;padding:0 2px}
@@ -275,6 +280,7 @@ function rk_view(array $items, string $me): void {
   var h=location.hash.slice(1),el=h&&document.getElementById(h); if(el&&el.tagName==='DETAILS'){el.open=true;setTimeout(function(){el.scrollIntoView({block:'start'})},50);}
   document.querySelectorAll('input[data-bilag]').forEach(function(inp){ inp.addEventListener('change', function(){
     var fs=[].slice.call(inp.files||[]); if(!fs.length) return;
+    var nv=inp.closest('.filrow')&&inp.closest('.filrow').querySelector('.filnavn'); if(nv) nv.textContent=inp.hasAttribute('data-auto')?'Sender …':fs.map(function(f){return f.name}).join(', ');
     Promise.all(fs.map(shrink)).then(function(out){ try{ var dt=new DataTransfer(); out.forEach(function(f){dt.items.add(f)}); inp.files=dt.files; }catch(e){}
       if(inp.hasAttribute('data-auto')) inp.form.submit(); }); }); });
 })();
