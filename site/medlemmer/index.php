@@ -247,6 +247,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($ok) locked(function () use ($gid) { $J = load('spillejob'); foreach ($J as &$x) if ($x['id'] === $gid) $x['google_bedt'] = date('c'); unset($x); save('spillejob', $J); });
     flash($ok ? 'Mailen er sendt til '.$j['email'].'.' : 'Mailen kunne ikke sendes.', $ok ? 'ok' : 'err'); go('t=admin#google');
   }
+  if ($a === 'adresser' && is_admin()) {
+    locked(function () use ($MEDLEMMER) { $U = load('brugere'); foreach ((array)($_POST['adr'] ?? []) as $u => $v) if (isset($MEDLEMMER[$u])) $U[$u]['adresse'] = mb_substr(trim((string)$v), 0, 150); save('brugere', $U); });
+    flash('Hjemmeadresserne er gemt.'); go('t=admin#adresser');
+  }
   if ($a === 'ny_invitation') {
     $u = (string)($_POST['u'] ?? ''); if (!isset($MEDLEMMER[$u])) go('t=admin');
     $code = strtoupper(substr(bin2hex(random_bytes(2)), 0, 4).'-'.substr(bin2hex(random_bytes(2)), 0, 4));
@@ -719,6 +723,8 @@ var save=function(){try{sessionStorage.setItem(k,n.scrollLeft)}catch(e){}};n.add
 <?php elseif ($tab === 'admin' && is_admin()): $U = users(); ?>
   <h2>Admin</h2>
   <p class="row"><a class="btn" href="?ret=foresp">+ Ny forespørgsel</a><a class="btn sec" href="?ret=ny">+ Nyt bekræftet job</a><a class="btn sec" href="?t=admin&opdater=1">Hent kalendere igen</a></p>
+  <details class="card" id="adresser"><summary><b>🏠 Hjemmeadresser (til kørsel i Regnskab)</b> <span class="muted small">– kun synlige for admin og den enkelte</span></summary>
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="a" value="adresser"><?php foreach ($MEDLEMMER as $u => $m): ?><label><?= h($m['navn']) ?></label><input name="adr[<?= h($u) ?>]" value="<?= h($U[$u]['adresse'] ?? '') ?>"><?php endforeach; ?><p><button class="btn sm">Gem adresser</button></p></form></details>
   <?php $IN = indst(); $gurl = $IN['google_review_url'] ?? ''; ?>
   <div class="card" id="google"><b>⭐ Google-anmeldelser</b>
     <p class="muted small">Anmeldelser på Google får REPLIKA til at ligge højere, når folk søger efter et band. Indsæt linket fra jeres Google-virksomhedsprofil (<i>"Bed om anmeldelser" → Kopiér link</i>).</p>
