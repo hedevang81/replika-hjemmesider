@@ -39,7 +39,11 @@ function lp_entries(string $txt, array $byKey): array {
 }
 $tpls = skabeloner(); $unplTpl = null; foreach ($tpls as $t) if (($t['band'] ?? '') === 'Unplugged') { $unplTpl = $t; break; }
 $job = null; $jobId = (string)($_GET['job'] ?? '');
-if ($jobId !== '') { [$items] = all_items(); foreach (array_merge(load('spillejob'), $items) as $j) if ((string)$j['id'] === $jobId) { $job = $j; break; } }
+if ($jobId !== '') { [$items] = all_items(); $alle = array_merge(load('spillejob'), $items);
+  if ($jobId === 'naeste') {   // næste bekræftede spillejob fra i dag (bruges af genvejen på den bærbare)
+    $kand = array_filter($alle, fn($j) => (string)($j['dato'] ?? '') >= date('Y-m-d') && in_array($j['type'] ?? 'Partyband', ['Partyband', 'Unplugged', 'Hele aftenen'], true) && ($j['status'] ?? 'Bekræftet') === 'Bekræftet');
+    usort($kand, fn($a, $b) => strcmp((string)$a['dato'], (string)$b['dato'])); $job = $kand[0] ?? null; $jobId = $job ? (string)$job['id'] : '';
+  } else foreach ($alle as $j) if ((string)$j['id'] === $jobId) { $job = $j; break; } }
 $rum = $job ? (load('lysjob')[$jobId] ?? []) : [];
 $niveau = max(30, min(100, (int)($rum['lys'] ?? 100))); $roegRum = in_array($rum['roeg'] ?? '', ['Ingen', 'Halv'], true) ? $rum['roeg'] : 'Normal';
 $lister = [];
