@@ -126,9 +126,10 @@ $PAUSE = lp_scene('Pause (dæmpet, logofarver)', 'Effekter', array_merge(array_m
 
 /* ---------- Sange ---------- */
 $lavet = [];
-function lp_sang(array $s, string $path): array {
+function lp_bpm(array $s): int { $b = (int)preg_replace('/\D.*$/', '', trim((string)($s['tempo'] ?? ''))); return ($b < 50 || $b > 220) ? 120 : $b; }
+function lp_sang(array $s, string $path, int $bpmFra = 0): array {   // $bpmFra: tempo fra forrige sang ved direkte overgang
   global $MOV, $ROEG, $niveau, $fuld, $lavet, $GRUND;
-  $k = ($s['id'] ?? '') ?: 'x'.md5($s['titel']); if (isset($lavet[$k])) return $lavet[$k];
+  $k = (($s['id'] ?? '') ?: 'x'.md5($s['titel'])).($bpmFra ? '@'.$bpmFra : ''); if (isset($lavet[$k])) return $lavet[$k];
   $titel = (string)$s['titel']; $l = isset($s['id']) ? rpm_lys($s) : [];
   if (!$l) $l = ['p' => 'Pop', 'f' => 'REPLIKA', 't' => 'Blød', 'r' => 'Ingen', 'v' => 65, 'm' => 'Rolig', 'x' => ''];
   $t = in_array($l['t'], ['Fuld', 'Blød', 'Fast'], true) ? $l['t'] : 'Blød';
@@ -141,7 +142,7 @@ function lp_sang(array $s, string $path): array {
     foreach (LP_HEADS as $hi => [$fx]) { $hc = lp_head($cols[($n + $hi + 1) % count($cols)]); $vals[] = [$fx, [3 => ($l['m'] === 'Spot' && $hi !== 1) ? 0 : $hdim, 4 => $hc[0], 5 => $hc[1], 6 => $hc[2], 7 => $hc[3]]]; }
     $rc = lp_head($c); $vals[] = [LP_RAGE[0], [1 => 191, 2 => $rc[0], 3 => $rc[1], 4 => $rc[2]]];
     $looks[] = lp_scene($titel.' – farve '.($n + 1), $path.'/Farver', $vals, $t === 'Fuld' ? 0 : 1500); }
-  $bpm = (int)preg_replace('/\D.*$/', '', trim((string)($s['tempo'] ?? ''))); if ($bpm < 50 || $bpm > 220) $bpm = 120;
+  $bpm = $bpmFra ?: lp_bpm($s);
   if ($t === 'Fuld') { $look = lp_chaser($titel.' – lys (Fuld)', $path, $looks, 0, (int)round(60000 / $bpm)); $fuld[] = $look; }
   elseif ($t === 'Blød') $look = lp_chaser($titel.' – lys (Blød)', $path, $looks, 2500, 5000);
   else $look = $looks[0];
@@ -163,10 +164,11 @@ function lp_mellem(array $s): int {
 }
 $MOV['Publikum-rolig'] = lp_efx('Rolig over publikum', 'Line', 120, 0, 115, 14000, [0, 90, 180, 270]);
 $cue = [];
-foreach ($lister as [$navn, $entries]) { $steps = []; $entries = array_values($entries);
+foreach ($lister as [$navn, $entries]) { $steps = []; $entries = array_values($entries); $holdBpm = 0;
   foreach ($entries as $ix => $e) {
-    if (isset($e['saet'])) { $steps[] = [$PAUSE, 4294967294, 'Pause – '.$e['saet']]; continue; }
-    [$c, $note] = lp_sang($e['sang'], 'Sange'); $steps[] = [$c, 4294967294, $note];
+    if (isset($e['saet'])) { $steps[] = [$PAUSE, 4294967294, 'Pause – '.$e['saet']]; $holdBpm = 0; continue; }
+    [$c, $note] = lp_sang($e['sang'], 'Sange', $holdBpm); $steps[] = [$c, 4294967294, $note.($holdBpm ? ' (holder rytmen fra forrige sang)' : '')];
+    $lyNu = isset($e['sang']['id']) ? rpm_lys($e['sang']) : []; $holdBpm = !empty($lyNu['g']) ? ($holdBpm ?: lp_bpm($e['sang'])) : 0;
     $nx = $entries[$ix + 1] ?? null; $ly = isset($e['sang']['id']) ? rpm_lys($e['sang']) : [];
     if ($nx && isset($nx['sang']) && empty($ly['g'])) $steps[] = [lp_mellem($nx['sang']), 4294967294, '… mellem sange (næste: '.$nx['sang']['titel'].')']; }
   if ($steps) $cue[$navn] = lp_chaser('Sætliste – '.$navn, 'Sætlister', $steps, 0, 1000, true, false, 2500); }
