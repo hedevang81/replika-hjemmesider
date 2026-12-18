@@ -1,0 +1,190 @@
+<?php
+// REPLIKA Backstage – bygger lysprogrammet til QLC+ (REPLIKA lys.qxw) ud fra lyset pr. sang, sætlisten og rummet.
+// ?job=<id> bruger jobbets sætliste og "lys i rummet". Uden job: Standard-sætlisten.
+// Adgang: loggede medlemmer eller Onstage-nøglen (så den bærbare kan hente den selv).
+declare(strict_types=1);
+define('RPM', 1);
+error_reporting(0); ini_set('display_errors', '0');
+header('X-Robots-Tag: noindex, nofollow');
+header('Cache-Control: private, no-store');
+require __DIR__.'/core.php';
+require __DIR__.'/session.php';
+$noegle = (string)($_SERVER['HTTP_X_ONSTAGE_NOEGLE'] ?? '');
+$nInfo = load('onstage', []);
+$viaNoegle = $noegle !== '' && !empty($nInfo['hash']) && hash_equals((string)$nInfo['hash'], hash('sha256', $noegle));
+if (!me() && !$viaNoegle) { http_response_code($noegle !== '' ? 403 : 302); if ($noegle === '') header('Location: ./'); exit; }
+session_write_close();
+
+const LP_BARS = [[0, 'LED-bar 1 (venstre yderst)', 1], [1, 'LED-bar 2', 11], [2, 'LED-bar 3', 21], [3, 'LED-bar 4 (højre yderst)', 31]];
+const LP_HEADS = [[4, 'Moving head 1', 41], [5, 'Moving head 2', 50], [6, 'Moving head 3', 59], [7, 'Moving head 4', 68]];
+const LP_RAGE = [8, 'Røgmaskine Rage 1000LED', 81];
+const LP_C = [ // R,G,B,W,Amber,UV
+  'rød' => [255,0,0,0,0,0], 'hvid' => [0,0,0,255,0,0], 'varm hvid' => [0,0,0,180,140,0], 'gul' => [255,150,0,0,90,0],
+  'varm gul' => [255,120,0,0,160,0], 'orange' => [255,60,0,0,140,0], 'rav' => [90,20,0,0,255,0], 'guld' => [255,110,0,0,200,0],
+  'pink' => [255,0,110,0,0,0], 'neon pink' => [255,0,150,0,0,90], 'magenta' => [255,0,255,0,0,0], 'lilla' => [120,0,255,0,0,70],
+  'blå' => [0,0,255,0,0,0], 'dyb blå' => [0,0,255,0,0,60], 'turkis' => [0,210,160,0,0,0], 'cyan' => [0,255,255,0,0,0], 'grøn' => [0,255,0,0,0,0],
+];
+
+/* ---------- Hvilke sætlister ---------- */
+$SANGE = load('sange'); $SAET = load('saetlister');
+$byKey = []; $byId = [];
+foreach ($SANGE as $s) { $byKey[mb_strtolower(preg_replace('/[^\p{L}\p{N}]+/u', '', $s['titel']))] = $s; $byId[$s['id']] = $s; }
+function lp_entries(string $txt, array $byKey): array {
+  $out = [];
+  foreach (preg_split('/\r?\n/', $txt) as $l) { $l = trim($l); if ($l === '') continue;
+    if (preg_match('/^-{2,}\s*(.*?)\s*-*$/u', $l, $m)) { $out[] = ['saet' => $m[1] ?: 'Pause']; continue; }
+    $t = preg_replace('/\s+[–-]\s+.*$/u', '', $l); $k = mb_strtolower(preg_replace('/[^\p{L}\p{N}]+/u', '', $t));
+    $out[] = ['sang' => $byKey[$k] ?? ['titel' => $t]]; }
+  return $out;
+}
+$tpls = skabeloner(); $unplTpl = null; foreach ($tpls as $t) if (($t['band'] ?? '') === 'Unplugged') { $unplTpl = $t; break; }
+$job = null; $jobId = (string)($_GET['job'] ?? '');
+if ($jobId !== '') { [$items] = all_items(); foreach (array_merge(load('spillejob'), $items) as $j) if ((string)$j['id'] === $jobId) { $job = $j; break; } }
+$rum = $job ? (load('lysjob')[$jobId] ?? []) : [];
+$niveau = max(30, min(100, (int)($rum['lys'] ?? 100))); $roegRum = in_array($rum['roeg'] ?? '', ['Ingen', 'Halv'], true) ? $rum['roeg'] : 'Normal';
+$lister = [];
+if ($job) {
+  $txt = (string)($SAET[$jobId] ?? '');
+  $unpl = ($job['type'] ?? '') === 'Unplugged';
+  if (trim($txt) === '') $txt = $unpl && $unplTpl ? (string)($SAET[$unplTpl['id']] ?? '') : (string)($SAET['standard'] ?? '');
+  $lister[] = [job_title($job).' · '.dk((string)$job['dato'], false), lp_entries($txt, $byKey)];
+}
+if (!$job || ($job['type'] ?? '') !== 'Unplugged') $lister[] = ['Partyband – Standard', lp_entries((string)($SAET['standard'] ?? ''), $byKey)];
+if ($unplTpl && (!$job || ($job['type'] ?? '') !== 'Unplugged')) $lister[] = ['Unplugged', lp_entries((string)($SAET[$unplTpl['id']] ?? ''), $byKey)];
+
+/* ---------- Byggeklodser ---------- */
+$X = []; $fid = 0; $fuld = [];
+$q = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES | ENT_XML1, 'UTF-8');
+function lp_farver(string $f): array {
+  $f = mb_strtolower(trim($f));
+  $faste = ['replika' => ['lilla', 'gul'], 'flerfarvet' => ['magenta', 'cyan', 'gul', 'grøn'], 'blå' => ['blå', 'dyb blå'], 'rød' => ['rød', 'orange'], 'varm hvid' => ['varm hvid', 'rav']];
+  if (isset($faste[$f])) return $faste[$f];
+  $out = [];
+  foreach (preg_split('/\s*[\/,+&]\s*|\s+og\s+/u', $f) as $p) { $p = trim($p); if ($p === '') continue;
+    if (isset(LP_C[$p])) { $out[] = $p; continue; }
+    $w = preg_split('/\s+/u', $p); $w = end($w);
+    if (isset(LP_C[$w])) $out[] = $w; }
+  if (!$out) $out = ['lilla', 'gul'];
+  if (count($out) === 1) $out[] = $out[0] === 'rav' ? 'varm hvid' : 'rav';
+  return $out;
+}
+function lp_head(string $c): array { [$r, $g, $b, $w, $a, $u] = LP_C[$c]; return [min(255, $r + $a), min(255, $g + intdiv($a, 3)), min(255, $b + intdiv($u, 2)), $w]; }
+function lp_scene(string $name, string $path, array $vals, int $fade = 0): int {
+  global $X, $fid, $q; $i = $fid++;
+  $s = ' <Function ID="'.$i.'" Type="Scene" Name="'.$q($name).'" Path="'.$q($path).'">'."\n".'  <Speed FadeIn="'.$fade.'" FadeOut="0" Duration="0"/>'."\n";
+  foreach ($vals as [$fx, $chv]) $s .= '  <FixtureVal ID="'.$fx.'">'.implode(',', array_map(fn($c, $v) => $c.','.$v, array_keys($chv), $chv)).'</FixtureVal>'."\n";
+  $X[] = $s.' </Function>'; return $i;
+}
+function lp_chaser(string $name, string $path, array $steps, int $fadein = 0, int $dur = 1000, bool $perStep = false, bool $loop = true, int $stepFade = 0): int {
+  global $X, $fid, $q; $i = $fid++; $m = $perStep ? 'PerStep' : 'Common';
+  $s = ' <Function ID="'.$i.'" Type="Chaser" Name="'.$q($name).'" Path="'.$q($path).'">'."\n".'  <Speed FadeIn="'.$fadein.'" FadeOut="0" Duration="'.$dur.'"/>'."\n  <Direction>Forward</Direction>\n  <RunOrder>".($loop ? 'Loop' : 'SingleShot')."</RunOrder>\n".'  <SpeedModes FadeIn="'.$m.'" FadeOut="'.$m.'" Duration="'.$m.'"/>'."\n";
+  foreach (array_values($steps) as $n => $st) { [$f, $hold, $note] = array_pad((array)$st, 3, null);
+    $s .= '  <Step Number="'.$n.'" FadeIn="'.$stepFade.'" Hold="'.(int)$hold.'" FadeOut="0"'.($note ? ' Note="'.$q($note).'"' : '').'>'.$f.'</Step>'."\n"; }
+  $X[] = $s.' </Function>'; return $i;
+}
+function lp_coll(string $name, string $path, array $fs): int {
+  global $X, $fid, $q; $i = $fid++;
+  $s = ' <Function ID="'.$i.'" Type="Collection" Name="'.$q($name).'" Path="'.$q($path).'">'."\n";
+  foreach (array_values($fs) as $n => $f) $s .= '  <Step Number="'.$n.'">'.$f.'</Step>'."\n";
+  $X[] = $s.' </Function>'; return $i;
+}
+function lp_efx(string $name, string $algo, int $w, int $h, int $yoff = 90, int $dur = 4000, array $offs = [0, 0, 0, 0], array $dirs = ['Forward', 'Forward', 'Forward', 'Forward']): int {
+  global $X, $fid, $q; $i = $fid++;
+  $s = ' <Function ID="'.$i.'" Type="EFX" Name="'.$q($name).'" Path="Moving heads">'."\n";
+  foreach (LP_HEADS as $n => [$fx]) $s .= "  <Fixture>\n   <ID>$fx</ID>\n   <Head>0</Head>\n   <Mode>0</Mode>\n   <Direction>{$dirs[$n]}</Direction>\n   <StartOffset>{$offs[$n]}</StartOffset>\n  </Fixture>\n";
+  $s .= "  <PropagationMode>Parallel</PropagationMode>\n".'  <Speed FadeIn="0" FadeOut="0" Duration="'.$dur.'"/>'."\n  <Direction>Forward</Direction>\n  <RunOrder>Loop</RunOrder>\n  <Algorithm>$algo</Algorithm>\n  <Width>$w</Width>\n  <Height>$h</Height>\n  <Rotation>0</Rotation>\n  <StartOffset>0</StartOffset>\n  <IsRelative>0</IsRelative>\n";
+  $s .= "  <Axis Name=\"X\">\n   <Offset>127</Offset>\n   <Frequency>1</Frequency>\n   <Phase>90</Phase>\n  </Axis>\n  <Axis Name=\"Y\">\n   <Offset>$yoff</Offset>\n   <Frequency>1</Frequency>\n   <Phase>0</Phase>\n  </Axis>\n";
+  $X[] = $s.' </Function>'; return $i;
+}
+// Moving heads: positionskanalen 2 (hastighed) = 90, så de glider i stedet for at springe
+$pos = fn(string $name, array $pts) => lp_scene($name, 'Moving heads', array_map(fn($h, $p) => [$h[0], [0 => $p[0], 1 => $p[1], 2 => 90]], LP_HEADS, $pts));
+$MOV = ['Vifte' => lp_efx('Vifte', 'Line', 150, 0, 90, 4000, [0, 60, 120, 180]), 'Kryds' => lp_efx('Kryds', 'Line', 120, 0, 90, 4000, [0, 0, 0, 0], ['Forward', 'Backward', 'Forward', 'Backward']),
+  'Sweep' => lp_efx('Sweep', 'Line', 200, 0, 90, 8000), 'Cirkel' => lp_efx('Cirkel', 'Circle', 90, 70, 90, 4000, [0, 90, 180, 270]),
+  'Bølger' => lp_efx('Bølger', 'Eight', 120, 40, 90, 9000, [0, 45, 90, 135]), 'Søgelys' => lp_efx('Søgelys (salen)', 'Circle', 200, 70, 110, 7000, [0, 90, 180, 270]),
+  'Rolig' => lp_efx('Rolig bevægelse', 'Circle', 40, 25, 90, 12000, [0, 90, 180, 270])];
+$taktEfx = [$MOV['Vifte'], $MOV['Kryds'], $MOV['Cirkel']];
+$MOV['Søjler'] = $pos('Søjler lige op', array_fill(0, 4, [127, 20]));
+$MOV['Publikum'] = $pos('Lys på publikum', [[105, 115], [120, 120], [134, 120], [149, 115]]);
+$MOV['Spot'] = $pos('Spot på sangeren', array_fill(0, 4, [127, 95]));
+// Grundlys: shutter/strobe-kanaler, som sangene ikke rører – så Strobe kan lægges oven på en sang
+$GRUND = lp_scene('Grundlys (shutter åben)', 'Effekter', array_merge(array_map(fn($b) => [$b[0], [6 => 0, 7 => 40, 9 => 0]], LP_BARS), array_map(fn($h) => [$h[0], [8 => 0]], LP_HEADS), [[LP_RAGE[0], [5 => 0]]]));
+$roegNiv = 255;
+$RON = lp_scene('Røg – pust', 'Røg', [[LP_RAGE[0], [0 => $roegNiv]]]); $ROFF = lp_scene('Røg – stop', 'Røg', [[LP_RAGE[0], [0 => 0]]]);
+$ROEG = [];
+if ($roegRum !== 'Ingen') { $h = $roegRum === 'Halv' ? 0.5 : 1.0;
+  foreach (['Lidt' => [2, 58], 'Middel' => [4, 36], 'Meget' => [6, 18]] as $k => [$on, $off]) $ROEG[$k] = lp_chaser('Røg – '.mb_strtolower($k), 'Røg', [[$RON, (int)round($on * $h * 1000)], [$ROFF, (int)round(($off + $on * (1 - $h)) * 1000)]], 0, 1000, true); }
+$m75 = (int)round(0.75 * 255 * $niveau / 100);
+$alleBar = fn(array $v) => array_map(fn($b) => [$b[0], $v], LP_BARS);
+$UV = lp_scene('UV-øjeblik', 'Effekter', array_merge($alleBar([0, 0, 0, 0, 0, 255, 0, 40, $m75, 0]), array_map(fn($h) => [$h[0], [3 => 0, 4 => 0, 5 => 0, 6 => 0, 7 => 0]], LP_HEADS)));
+$STROBE = lp_scene('Strobe', 'Effekter', array_merge($alleBar([0, 0, 0, 255, 0, 0, 0, 80, $m75, 0]), array_map(fn($h) => [$h[0], [3 => 255, 4 => 0, 5 => 0, 6 => 0, 7 => 255, 8 => 120]], LP_HEADS)));
+$PAUSE = lp_scene('Pause (dæmpet, logofarver)', 'Effekter', array_merge(array_map(fn($b, $n) => [$b[0], array_merge(LP_C[$n % 2 ? 'gul' : 'lilla'], [0, 40, (int)round(64 * $niveau / 100), 0])], LP_BARS, array_keys(LP_BARS)),
+  array_map(fn($h) => [$h[0], [3 => 0, 4 => 0, 5 => 0, 6 => 0, 7 => 0]], LP_HEADS)), 3000);
+
+/* ---------- Sange ---------- */
+$lavet = [];
+function lp_sang(array $s, string $path): array {
+  global $MOV, $ROEG, $niveau, $fuld, $lavet, $GRUND;
+  $k = ($s['id'] ?? '') ?: 'x'.md5($s['titel']); if (isset($lavet[$k])) return $lavet[$k];
+  $titel = (string)$s['titel']; $l = isset($s['id']) ? rpm_lys($s) : [];
+  if (!$l) $l = ['p' => 'Pop', 'f' => 'REPLIKA', 't' => 'Blød', 'r' => 'Ingen', 'v' => 65, 'm' => 'Rolig', 'x' => ''];
+  $t = in_array($l['t'], ['Fuld', 'Blød', 'Fast'], true) ? $l['t'] : 'Blød';
+  $cols = lp_farver((string)$l['f']);
+  $master = (int)round(min(75, (int)($l['v'] ?: 75)) / 100 * 255 * $niveau / 100);
+  $hdim = (int)round(($master >= 166 * $niveau / 100 ? 255 : ($master >= 115 * $niveau / 100 ? 170 : 120)) * $niveau / 100);
+  $looks = [];
+  foreach ($cols as $n => $c) { $vals = [];
+    foreach (LP_BARS as $bi => [$fx]) $vals[] = [$fx, LP_C[$t === 'Fuld' ? $cols[($n + $bi) % count($cols)] : $c] + [8 => $master]];
+    foreach (LP_HEADS as $hi => [$fx]) { $hc = lp_head($cols[($n + $hi + 1) % count($cols)]); $vals[] = [$fx, [3 => ($l['m'] === 'Spot' && $hi !== 1) ? 0 : $hdim, 4 => $hc[0], 5 => $hc[1], 6 => $hc[2], 7 => $hc[3]]]; }
+    $rc = lp_head($c); $vals[] = [LP_RAGE[0], [1 => 191, 2 => $rc[0], 3 => $rc[1], 4 => $rc[2]]];
+    $looks[] = lp_scene($titel.' – farve '.($n + 1), $path.'/Farver', $vals, $t === 'Fuld' ? 0 : 1500); }
+  $bpm = (int)preg_replace('/\D.*$/', '', trim((string)($s['tempo'] ?? ''))); if ($bpm < 50 || $bpm > 220) $bpm = 120;
+  if ($t === 'Fuld') { $look = lp_chaser($titel.' – lys (Fuld)', $path, $looks, 0, (int)round(60000 / $bpm)); $fuld[] = $look; }
+  elseif ($t === 'Blød') $look = lp_chaser($titel.' – lys (Blød)', $path, $looks, 2500, 5000);
+  else $look = $looks[0];
+  $parts = [$GRUND, $look, $MOV[$l['m']] ?? $MOV['Rolig']]; if (isset($ROEG[$l['r']])) $parts[] = $ROEG[$l['r']];
+  $note = $l['p'].' · '.$t.' · røg '.mb_strtolower($ROEG ? (string)$l['r'] : 'ingen (rummet)').($l['x'] ? ' – '.$l['x'] : '');
+  return $lavet[$k] = [lp_coll($titel, $path, $parts), $note];
+}
+$cue = [];
+foreach ($lister as [$navn, $entries]) { $steps = [];
+  foreach ($entries as $e) {
+    if (isset($e['saet'])) { $steps[] = [$PAUSE, 4294967294, 'Pause – '.$e['saet']]; continue; }
+    [$c, $note] = lp_sang($e['sang'], 'Sange'); $steps[] = [$c, 4294967294, $note]; }
+  if ($steps) $cue[$navn] = lp_chaser('Sætliste – '.$navn, 'Sætlister', $steps, 0, 1000, true, false, 2500); }
+
+/* ---------- Virtual Console ---------- */
+$app = fn($bg = 'Default', $fg = 'Default', $st = 'None') => "<Appearance>\n <FrameStyle>$st</FrameStyle>\n <ForegroundColor>$fg</ForegroundColor>\n <BackgroundColor>$bg</BackgroundColor>\n <BackgroundImage>None</BackgroundImage>\n <Font>Default</Font>\n</Appearance>";
+$argb = fn($h) => (string)hexdec('ff'.$h);
+$wid = 0; $V = []; $S = [];
+$cueW = count($cue) > 2 ? [[10, 340], [360, 320], [690, 260]] : [[10, 520], [540, 410]];
+$i = 0; foreach ($cue as $navn => $ch) { [$x, $w] = $cueW[$i] ?? [10, 300];
+  $k = $i === 0 ? ["<Next>\n<Key>Space</Key>\n</Next>", "<Previous>\n<Key>Backspace</Key>\n</Previous>", "<Playback>\n<Key>Return</Key>\n</Playback>", "<Stop>\n<Key>Shift+Return</Key>\n</Stop>"] : ['<Next/>', '<Previous/>', '<Playback/>', '<Stop/>'];
+  $S[] = '<CueList Caption="'.$q($navn).($i === 0 ? ' (næste: mellemrum)' : '').'" ID="'.(++$wid).'">'."\n".'<WindowState Visible="True" X="'.$x.'" Y="10" Width="'.$w.'" Height="440"/>'."\n".$app('Default', 'Default', 'Sunken')."\n<Chaser>$ch</Chaser>\n<NextPrevBehavior>0</NextPrevBehavior>\n".implode("\n", $k)."\n</CueList>"; $i++; }
+$btn = function (array &$to, string $cap, int $f, int $x, int $y, string $act, string $bg, string $key, int $w = 150, int $h = 70) use (&$wid, $q, $app, $argb) {
+  $to[] = '<Button Caption="'.$q($cap).'" ID="'.(++$wid).'" Icon="">'."\n".'<WindowState Visible="True" X="'.$x.'" Y="'.$y.'" Width="'.$w.'" Height="'.$h.'"/>'."\n".$app($argb($bg), $argb($bg === 'c9a400' ? '000000' : 'ffffff'))."\n".'<Function ID="'.$f.'"/>'."\n<Action>$act</Action>\n<Key>$key</Key>\n".'<Intensity Adjust="False">100</Intensity>'."\n</Button>"; };
+// Pause og UV ligger i samme "solo"-gruppe som sætlisterne: de sætter sangens lys på pause (fortsæt med Enter/Play)
+$btn($S, 'Pause-lys (P)', $PAUSE, 10, 465, 'Toggle', '3a2f4f', 'P', 300);
+$btn($S, 'UV-øjeblik (U)', $UV, 320, 465, 'Toggle', '4b1f8a', 'U', 300);
+$V[] = '<SoloFrame Caption="" ID="'.(++$wid).'">'."\n".$app('Default', 'Default', 'None')."\n".'<WindowState Visible="True" X="0" Y="0" Width="960" Height="550"/>'."\n<AllowChildren>True</AllowChildren>\n<AllowResize>True</AllowResize>\n<ShowHeader>False</ShowHeader>\n<ShowEnableButton>False</ShowEnableButton>\n<Mixing>False</Mixing>\n<Collapsed>False</Collapsed>\n<Disabled>False</Disabled>\n".implode("\n", $S)."\n</SoloFrame>";
+// Lægges oven på sangen
+$y = 380; foreach ([['Strobe – hold (S)', $STROBE, 'Flash', 'c9a400', 'S'], ['Røgpust – hold (R)', $RON, 'Flash', '355f7a', 'R'], ['Blackout (B)', 4294967295, 'Blackout', '000000', 'B'], ['Sluk alt (Esc)', 4294967295, 'StopAll', '8a1f3a', 'Escape']] as [$cap, $f, $act, $bg, $key]) {
+  $btn($V, $cap, (int)$f, 970, $y, $act, $bg, $key, 200, 40); $y += 44; }
+// Tempo: stortrommen "trykker" på tempoknappen; uden lyd kører lyset videre i sidste tempo, og T retter i hånden
+$sd = ++$wid; $sdf = '';
+foreach (array_unique($fuld) as $f) $sdf .= '<Function FadeIn="0" FadeOut="0" Duration="6">'.$f."</Function>\n";
+foreach ($taktEfx as $f) $sdf .= '<Function FadeIn="0" FadeOut="0" Duration="8">'.$f."</Function>\n";
+$V[] = '<SpeedDial Caption="Tempo (tap: T)" ID="'.$sd.'">'."\n".'<WindowState Visible="True" X="970" Y="10" Width="200" Height="175"/>'."\n".$app('Default', 'Default', 'Sunken')."\n".$sdf.'<AbsoluteValue Minimum="250" Maximum="1500"/>'."\n<Key>T</Key>\n</SpeedDial>";
+$V[] = '<AudioTriggers Caption="Stortromme → tempo (A)" ID="'.(++$wid).'" BarsNumber="5">'."\n".'<WindowState Visible="True" X="970" Y="190" Width="200" Height="180"/>'."\n".$app('Default', 'Default', 'Sunken')."\n<Key>A</Key>\n</AudioTriggers>";   // kobles til Tempo i QLC+ (Volume → Widget: Tempo) – se lysdokumentet
+
+/* ---------- Samlet fil ---------- */
+$fix = '';
+foreach (LP_BARS as [$i2, $nm, $ad]) $fix .= "  <Fixture>\n   <Manufacturer>American DJ</Manufacturer>\n   <Model>UB 12H</Model>\n   <Mode>10 Channel</Mode>\n   <ID>$i2</ID>\n   <Name>".$q($nm)."</Name>\n   <Universe>0</Universe>\n   <Address>".($ad - 1)."</Address>\n   <Channels>10</Channels>\n  </Fixture>\n";
+foreach (LP_HEADS as [$i2, $nm, $ad]) $fix .= "  <Fixture>\n   <Manufacturer>Stairville</Manufacturer>\n   <Model>MH-100 Beam 36x3 LED</Model>\n   <Mode>9-Ch Mode</Mode>\n   <ID>$i2</ID>\n   <Name>".$q($nm)."</Name>\n   <Universe>0</Universe>\n   <Address>".($ad - 1)."</Address>\n   <Channels>9</Channels>\n  </Fixture>\n";
+$fix .= "  <Fixture>\n   <Manufacturer>Generic</Manufacturer>\n   <Model>Generic</Model>\n   <Mode>Generic</Mode>\n   <ID>".LP_RAGE[0]."</ID>\n   <Name>".$q(LP_RAGE[1])."</Name>\n   <Universe>0</Universe>\n   <Address>".(LP_RAGE[2] - 1)."</Address>\n   <Channels>6</Channels>\n  </Fixture>\n";
+foreach ([['LED-barer', LP_BARS], ['Moving heads', LP_HEADS]] as $gi => [$gn, $gl]) $fix .= '  <FixtureGroup ID="'.$gi.'">'."\n   <Name>$gn</Name>\n".'   <Size X="4" Y="1"/>'."\n".implode('', array_map(fn($f, $n) => '   <Head X="'.$n.'" Y="0" Fixture="'.$f[0].'">0</Head>'."\n", $gl, array_keys($gl)))."  </FixtureGroup>\n";
+$titel = $job ? job_title($job).' '.dk((string)$job['dato'], false) : 'Standard';
+$xml = '<?xml version="1.0" encoding="UTF-8"?>'."\n<!DOCTYPE Workspace>\n".'<Workspace xmlns="http://www.qlcplus.org/Workspace" CurrentWindow="VirtualConsole">'."\n <Creator>\n  <Name>Q Light Controller Plus</Name>\n  <Version>4.14.4</Version>\n  <Author>".$q('REPLIKA Backstage · '.$titel.' · lys '.$niveau.' % · røg '.mb_strtolower($roegRum).' · '.date('d-m-Y H:i'))."</Author>\n </Creator>\n <Engine>\n  <InputOutputMap>\n".'   <BeatGenerator BeatType="Disabled" BPM="0"/>'."\n".'   <Universe Name="Universe 1" ID="0">'."\n".'    <Output Plugin="DMX USB" UID="DMX USB PRO - DMX Output 1 - (S/N: EN286107)" Line="0"/>'."\n   </Universe>\n  </InputOutputMap>\n".$fix
+  .implode("\n", array_map(fn($b) => preg_replace('/^/m', '  ', $b), $X))."\n </Engine>\n <VirtualConsole>\n  <Frame Caption=\"\">\n".$app()."\n<AllowChildren>True</AllowChildren>\n<AllowResize>True</AllowResize>\n".implode("\n", $V)."\n  </Frame>\n  <Properties>\n".'   <Size Width="1180" Height="580"/>'."\n".'   <GrandMaster Visible="1" ChannelMode="Intensity" ValueMode="Reduce" SliderMode="Normal"/>'."\n  </Properties>\n </VirtualConsole>\n <SimpleDesk>\n  <Engine/>\n </SimpleDesk>\n</Workspace>\n";
+header('Content-Type: application/xml; charset=utf-8');
+header('Content-Disposition: attachment; filename="REPLIKA lys - aktuelt.qxw"');
+echo $xml;

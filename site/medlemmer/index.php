@@ -97,6 +97,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     flash('Din logistik er gemt.'); go('t=kom#j'.$gid);
   }
 
+  if (is_leader() && $a === 'lysjob') {
+    $gid = (string)($_POST['gig'] ?? ''); $lys = max(30, min(100, (int)($_POST['lys'] ?? 100))); $roeg = in_array($_POST['roeg'] ?? '', ['Normal', 'Halv', 'Ingen'], true) ? $_POST['roeg'] : 'Normal';
+    locked(function () use ($gid, $lys, $roeg) { $L = load('lysjob'); if ($lys === 100 && $roeg === 'Normal') unset($L[$gid]); else $L[$gid] = ['lys' => $lys, 'roeg' => $roeg]; save('lysjob', $L); });
+    flash('Lys i rummet er gemt – hent lysprogrammet igen på den bærbare.'); go('t=kom#j'.$gid);
+  }
   if (is_leader() && $a === 'saet') {
     $gid = (string)($_POST['gig'] ?? ''); $txt = trim(mb_substr((string)($_POST['saetliste'] ?? ''), 0, 8000));
     locked(function () use ($gid, $txt) { $S = load('saetlister'); if ($txt === '') unset($S[$gid]); else $S[$gid] = $txt; save('saetlister', $S); });
@@ -374,6 +379,14 @@ function job_card(array $j, bool $upcoming): string {
     if (is_leader()) $s .= '<form method="post">'.csrf_field().'<input type="hidden" name="a" value="saet"><input type="hidden" name="gig" value="'.h($id).'"><textarea name="saetliste" rows="8" list="sangliste" placeholder="Én sang pr. linje. Skriv --- 2. sæt --- for en pause. Tom = standardsætlisten.">'.h($sl).'</textarea><p class="row"><button class="btn sm">Gem sætliste</button>'.(!empty($j['oensker']) ? '<button type="button" class="btn sm sec" onclick="const t=this.form.saetliste;t.value+=\'\n\'+'.h(json_encode((string)$j['oensker'], JSON_UNESCAPED_UNICODE)).';t._r&&t._r()">Indsæt ønskesange</button>' : '').'<select class="sm" data-tpl><option value="">Hent sætliste …</option>'.implode('', array_map(fn($t) => '<option value="'.h($t['id']).'">'.h($t['navn']).'</option>', skabeloner())).'</select><a class="btn sm sec" href="print.php?liste='.h(urlencode($id)).'" target="_blank">📄 PDF</a></p></form>';
     elseif ($sl !== '') $s .= '<ol class="sl">'.implode('', array_map(fn($x) => isset($x['saet']) ? '<li class="brk">'.h($x['saet']).'</li>' : '<li>'.h($x['titel']).(!empty($x['sang']) ? ' <span class="lytrow">'.rpm_lyt_html($x['sang']).'</span>' : '').'</li>', setlist_songs($sl))).'</ol>';
     $s .= '</details>';
+    // lys i rummet
+    $LJ = load('lysjob')[$id] ?? []; $lv = (int)($LJ['lys'] ?? 100); $rg = $LJ['roeg'] ?? 'Normal';
+    $s .= '<details><summary>💡 Lys i rummet'.($LJ ? ' ('.$lv.' % · røg '.mb_strtolower($rg).')' : '').'</summary><p class="muted small">Tilpas lyset til rummet: lille lokale, lavt til loftet eller følsomme røgalarmer. Gælder alle sange ved dette job. LED-barerne kører aldrig over 75 % af deres fulde styrke.</p>';
+    if (is_leader()) { $s .= '<form method="post" class="row">'.csrf_field().'<input type="hidden" name="a" value="lysjob"><input type="hidden" name="gig" value="'.h($id).'"><label>Lys <select name="lys">';
+      foreach ([100 => 'Normal (100 %)', 85 => 'Lidt dæmpet (85 %)', 70 => 'Dæmpet (70 %)', 50 => 'Meget dæmpet (50 %)'] as $v => $l2) $s .= '<option value="'.$v.'"'.($lv === $v ? ' selected' : '').'>'.$l2.'</option>';
+      $s .= '</select></label><label>Røg <select name="roeg">'; foreach (['Normal' => 'Normal', 'Halv' => 'Halv mængde', 'Ingen' => 'Ingen røg'] as $v => $l2) $s .= '<option value="'.$v.'"'.($rg === $v ? ' selected' : '').'>'.$l2.'</option>';
+      $s .= '</select></label><button class="btn sm">Gem</button></form>'; }
+    $s .= '<p class="row"><a class="btn sm sec" href="lysprogram.php?job='.h(rawurlencode((string)$id)).'">⬇ Hent lysprogram til QLC+</a></p><p class="muted small">Lysprogrammet bruger jobbets sætliste, lyset pr. sang og indstillingerne her. Åbnes med "REPLIKA lys"-genvejen på den bærbare.</p></details>';
     // vikar
     if (is_leader()) { global $SITE_URL; $VK = array_filter(load('vikarer'), fn($v) => $v['gig'] === $id && $v['udloeb'] >= date('Y-m-d'));
       $s .= '<details><summary>👤 Vikar'.($VK ? ' ('.count($VK).')' : '').'</summary><p class="muted small">Giv en vikar adgang til netop dette job: tider, adresse, sætliste med tekster og links til de originale numre. Linket virker til dagen efter jobbet og kræver intet login.</p>';
@@ -579,6 +592,7 @@ var save=function(){try{sessionStorage.setItem(k,n.scrollLeft)}catch(e){}};n.add
   <p class="muted small">På scenen styrer <?= h(implode(' og ', array_map('fornavn', leaders()))) ?> sangene; alle andre iPads følger automatisk med. Hvert spillejob kan få sin egen sætliste (åbnes fra jobbet under Kommende) – hent en af listerne herunder som udgangspunkt.</p>
 
   <h3 class="sec-h">Sætlister</h3>
+  <p class="muted small">💡 Lysprogram til QLC+ med lyset pr. sang: <a href="lysprogram.php">⬇ Standard og Unplugged</a> · til et bestemt job hentes det fra jobbet under Kommende.</p>
   <?php foreach ($TPL as $t): $txt = $SAET[$t['id']] ?? ''; $cnt = count(array_filter(setlist_songs($txt), fn($x) => isset($x['titel']))); ?>
   <div class="card slcard" id="sl-<?= h($t['id']) ?>">
     <div class="slhead"><div><div class="slname">🎤 <?= h($t['navn']) ?></div><div class="muted small"><?= $cnt ?> sange</div></div></div>
