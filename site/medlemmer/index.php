@@ -134,7 +134,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $r['kunde'] = !empty($_POST['kunde']) ? '1' : '0';
     $r['lyt'] = implode("\n", array_slice(array_filter(array_map('trim', preg_split('/\s+/', (string)($_POST['lyt'] ?? ''))), fn($u) => preg_match('#^https://[^\s<>"]+$#i', $u) && strlen($u) < 400), 0, 6));
     $L = []; foreach (['p' => RPM_LYS_PRESET, 't' => RPM_LYS_TAKT, 'r' => RPM_LYS_ROEG, 'm' => RPM_LYS_BEAMS] as $k => $ok) { $v = (string)($_POST['lys_'.$k] ?? ''); $L[$k] = in_array($v, $ok, true) ? $v : ''; }
-    $L['f'] = trim(mb_substr((string)($_POST['lys_f'] ?? ''), 0, 60)); $L['x'] = trim(mb_substr((string)($_POST['lys_x'] ?? ''), 0, 200));
+    $L['f'] = trim(mb_substr((string)($_POST['lys_f'] ?? ''), 0, 60)); $L['x'] = trim(mb_substr((string)($_POST['lys_x'] ?? ''), 0, 200)); $L['g'] = !empty($_POST['lys_g']) ? '1' : '';
     $L['v'] = ($_POST['lys_v'] ?? '') === '' ? '' : (string)min(75, max(0, (int)$_POST['lys_v']));
     $r['lys'] = array_filter($L, fn($v) => $v !== '') ? $L : '';
     $r['transp'] = (string)max(-11, min(11, (int)$r['transp'])); if ($r['varighed'] !== '' && !rpm_dur($r['varighed'])) $r['varighed'] = '';
@@ -491,6 +491,7 @@ var save=function(){try{sessionStorage.setItem(k,n.scrollLeft)}catch(e){}};n.add
       <div class="grid3"><div><label>Preset</label><?= $sel('lys_p', RPM_LYS_PRESET, $LY['p'] ?? '') ?></div><div><label>Takt <span class="muted small">Fuld = følger trommer/bas · Blød = langsomt · Fast = står stille</span></label><?= $sel('lys_t', RPM_LYS_TAKT, $LY['t'] ?? '') ?></div><div><label>Røg</label><?= $sel('lys_r', RPM_LYS_ROEG, $LY['r'] ?? '') ?></div></div>
       <div class="grid3"><div><label>Farver</label><input name="lys_f" value="<?= h($LY['f'] ?? '') ?>" placeholder="fx Rød/hvid"></div><div><label>Moving heads</label><?= $sel('lys_m', RPM_LYS_BEAMS, $LY['m'] ?? '') ?></div><div><label>Lysstyrke barer (% – maks 75)</label><input name="lys_v" type="number" min="0" max="75" value="<?= h((string)($LY['v'] ?? '')) ?>"></div></div>
       <label>Særligt</label><input name="lys_x" value="<?= h($LY['x'] ?? '') ?>" placeholder="fx strobe i intro, lys på publikum i omkvæd">
+      <label class="chk" style="margin-top:8px"><input type="checkbox" name="lys_g" value="1"<?= !empty($LY['g']) ? ' checked' : '' ?>> Glider direkte over i næste sang <span class="muted small">(intet roligt mellem-lys efter sangen)</span></label>
     </details>
     <label>🎧 Links til den originale indspilning <span class="muted small">(Spotify, YouTube, Apple Music, Tidal mv. – ét link pr. linje)</span></label>
     <textarea name="lyt" rows="2" placeholder="https://open.spotify.com/track/…"><?= h($s['lyt'] ?? '') ?></textarea>

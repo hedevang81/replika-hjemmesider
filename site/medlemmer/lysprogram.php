@@ -149,11 +149,26 @@ function lp_sang(array $s, string $path): array {
   $note = $l['p'].' · '.$t.' · røg '.mb_strtolower($ROEG ? (string)$l['r'] : 'ingen (rummet)').($l['x'] ? ' – '.$l['x'] : '');
   return $lavet[$k] = [lp_coll($titel, $path, $parts), $note];
 }
+// Mellem sange: roligt lys i næste sangs farver (dæmpet), beams glider langsomt over publikum, ingen røg
+$mellem = [];
+function lp_mellem(array $s): int {
+  global $mellem, $GRUND, $MOV, $niveau;
+  $k = ($s['id'] ?? '') ?: 'x'.md5((string)$s['titel']); if (isset($mellem[$k])) return $mellem[$k];
+  $l = isset($s['id']) ? rpm_lys($s) : []; $cols = lp_farver((string)($l['f'] ?? 'REPLIKA'));
+  $m = (int)round(0.45 * 255 * $niveau / 100); $vals = [];
+  foreach (LP_BARS as $bi => [$fx]) $vals[] = [$fx, LP_C[$cols[$bi % count($cols)]] + [8 => $m]];
+  foreach (LP_HEADS as $hi => [$fx]) { $hc = lp_head($cols[($hi + 1) % count($cols)]); $vals[] = [$fx, [3 => (int)round(110 * $niveau / 100), 4 => $hc[0], 5 => $hc[1], 6 => $hc[2], 7 => $hc[3]]]; }
+  $sc = lp_scene('Mellem → '.$s['titel'], 'Mellem sange', $vals, 2000);
+  return $mellem[$k] = lp_coll('Mellem sange → '.$s['titel'], 'Mellem sange', [$GRUND, $sc, $MOV['Publikum-rolig']]);
+}
+$MOV['Publikum-rolig'] = lp_efx('Rolig over publikum', 'Line', 120, 0, 115, 14000, [0, 90, 180, 270]);
 $cue = [];
-foreach ($lister as [$navn, $entries]) { $steps = [];
-  foreach ($entries as $e) {
+foreach ($lister as [$navn, $entries]) { $steps = []; $entries = array_values($entries);
+  foreach ($entries as $ix => $e) {
     if (isset($e['saet'])) { $steps[] = [$PAUSE, 4294967294, 'Pause – '.$e['saet']]; continue; }
-    [$c, $note] = lp_sang($e['sang'], 'Sange'); $steps[] = [$c, 4294967294, $note]; }
+    [$c, $note] = lp_sang($e['sang'], 'Sange'); $steps[] = [$c, 4294967294, $note];
+    $nx = $entries[$ix + 1] ?? null; $ly = isset($e['sang']['id']) ? rpm_lys($e['sang']) : [];
+    if ($nx && isset($nx['sang']) && empty($ly['g'])) $steps[] = [lp_mellem($nx['sang']), 4294967294, '… mellem sange (næste: '.$nx['sang']['titel'].')']; }
   if ($steps) $cue[$navn] = lp_chaser('Sætliste – '.$navn, 'Sætlister', $steps, 0, 1000, true, false, 2500); }
 
 /* ---------- Virtual Console ---------- */

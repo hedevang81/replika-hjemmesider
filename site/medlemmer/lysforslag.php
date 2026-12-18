@@ -1,7 +1,8 @@
 <?php
 // REPLIKA Backstage – forslag til lys pr. sang (bruges, indtil sangen får sine egne lysindstillinger).
 // Nøgle = titel i små bogstaver uden tegn. Felter: preset, farver, takt (Fuld/Blød/Fast), røg (Ingen/Lidt/Middel/Meget),
-// lys = lysstyrke på LED-barerne i % (aldrig over 75), beams = look for moving heads, note = særligt.
+// lys = lysstyrke på LED-barerne i % (aldrig over 75), beams = look for moving heads, note = særligt,
+// 1 til sidst = glider direkte over i næste sang (intet mellem-lys).
 if (!defined('RPM')) { http_response_code(404); exit; }
 return [
   // Standard – 1. sæt
@@ -24,14 +25,14 @@ return [
   // Standard – 2. sæt
   'videovideo' => ["80'er", 'Neon pink/cyan', 'Fuld', 'Middel', 75, 'Cirkel', 'Godt sted til UV-øjeblikket'],
   'hvorforgårlouisetilbal' => ['Pop', 'Varm gul/rød', 'Blød', 'Ingen', 65, 'Rolig', ''],
-  'sålængejeglever' => ['Fællessang', 'Gul/rav', 'Fuld', 'Lidt', 75, 'Publikum', 'Publikum i omkvæd, glider over i Vimmersvej'],
+  'sålængejeglever' => ['Fællessang', 'Gul/rav', 'Fuld', 'Lidt', 75, 'Publikum', 'Publikum i omkvæd, glider over i Vimmersvej', 1],
   'vimmersvej' => ['Fællessang', 'Rød/gul', 'Fuld', 'Lidt', 75, 'Publikum', 'Samme look fortsætter'],
   'ienlillebåddergynger' => ['Ballade', 'Blå', 'Fast', 'Lidt', 50, 'Bølger', 'Langsomme bølgende beams'],
   'åhboogiewoogiewoogie' => ["Rock'n'roll", 'Rød/hvid', 'Fuld', 'Ingen', 75, 'Sweep', ''],
   'igotyou' => ['Funk', 'Orange/lilla', 'Fuld', 'Ingen', 75, 'Sweep', ''],
   'sweethomechicago' => ['Blues', 'Blå/rav', 'Blød', 'Lidt', 65, 'Rolig', ''],
   'uptownfunk' => ['Funk', 'Guld/lilla', 'Fuld', 'Middel', 75, 'Kryds', 'Blink på hornstødene'],
-  'greasemedley' => ['Retro', 'Gul/pink', 'Fuld', 'Lidt', 75, 'Sweep', 'Skift look ved hvert medley-skift'],
+  'greasemedley' => ['Retro', 'Gul/pink', 'Fuld', 'Lidt', 75, 'Sweep', 'Skift look ved hvert medley-skift', 1],
   'mustangsally' => ['Soul', 'Rød/rav', 'Fuld', 'Ingen', 75, 'Sweep', ''],
   'vågnerinatten' => ["80'er", 'Blå/lilla', 'Fuld', 'Middel', 75, 'Cirkel', ''],
   'takeonme' => ["80'er", 'Neon pink/cyan', 'Fuld', 'Middel', 75, 'Cirkel', 'Lyset løber op og ned ad barerne'],
