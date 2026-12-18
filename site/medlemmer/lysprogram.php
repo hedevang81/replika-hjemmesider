@@ -101,7 +101,7 @@ function lp_efx(string $name, string $algo, int $w, int $h, int $yoff = 90, int 
   $X[] = $s.' </Function>'; return $i;
 }
 // Moving heads: positionskanalen 2 (hastighed) = 90, så de glider i stedet for at springe
-$pos = fn(string $name, array $pts) => lp_scene($name, 'Moving heads', array_map(fn($h, $p) => [$h[0], [0 => $p[0], 1 => $p[1], 2 => 90]], LP_HEADS, $pts));
+$pos = fn(string $name, array $pts) => lp_scene($name, 'Moving heads', array_map(fn($h, $p) => [$h[0], [0 => $p[0], 1 => $p[1]]], LP_HEADS, $pts));
 $MOV = ['Vifte' => lp_efx('Vifte', 'Line', 150, 0, 90, 4000, [0, 60, 120, 180]), 'Kryds' => lp_efx('Kryds', 'Line', 120, 0, 90, 4000, [0, 0, 0, 0], ['Forward', 'Backward', 'Forward', 'Backward']),
   'Sweep' => lp_efx('Sweep', 'Line', 200, 0, 90, 8000), 'Cirkel' => lp_efx('Cirkel', 'Circle', 90, 70, 90, 4000, [0, 90, 180, 270]),
   'Bølger' => lp_efx('Bølger', 'Eight', 120, 40, 90, 9000, [0, 45, 90, 135]), 'Søgelys' => lp_efx('Søgelys (salen)', 'Circle', 200, 70, 110, 7000, [0, 90, 180, 270]),
@@ -111,7 +111,7 @@ $MOV['Søjler'] = $pos('Søjler lige op', array_fill(0, 4, [127, 20]));
 $MOV['Publikum'] = $pos('Lys på publikum', [[105, 115], [120, 120], [134, 120], [149, 115]]);
 $MOV['Spot'] = $pos('Spot på sangeren', array_fill(0, 4, [127, 95]));
 // Grundlys: shutter/strobe-kanaler, som sangene ikke rører – så Strobe kan lægges oven på en sang
-$GRUND = lp_scene('Grundlys (shutter åben)', 'Effekter', array_merge(array_map(fn($b) => [$b[0], [6 => 0, 7 => 40, 9 => 0]], LP_BARS), array_map(fn($h) => [$h[0], [8 => 0]], LP_HEADS), [[LP_RAGE[0], [5 => 0]]]));
+$GRUND = lp_scene('Grundlys (shutter åben)', 'Effekter', array_merge(array_map(fn($b) => [$b[0], [6 => 0, 7 => 40, 9 => 0]], LP_BARS), array_map(fn($h) => [$h[0], [2 => 30, 8 => 0]], LP_HEADS), [[LP_RAGE[0], [5 => 0]]]));   // 2 = pan/tilt-hastighed: lidt dæmpet, så beams glider ved skift
 $roegNiv = 255;
 $RON = lp_scene('Røg – pust', 'Røg', [[LP_RAGE[0], [0 => $roegNiv]]]); $ROFF = lp_scene('Røg – stop', 'Røg', [[LP_RAGE[0], [0 => 0]]]);
 $ROEG = [];
