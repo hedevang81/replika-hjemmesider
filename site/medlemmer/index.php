@@ -128,6 +128,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!in_array($r['band'], ['Partyband', 'Unplugged', 'Begge'], true)) $r['band'] = 'Partyband';
     $r['kunde'] = !empty($_POST['kunde']) ? '1' : '0';
     $r['lyt'] = implode("\n", array_slice(array_filter(array_map('trim', preg_split('/\s+/', (string)($_POST['lyt'] ?? ''))), fn($u) => preg_match('#^https://[^\s<>"]+$#i', $u) && strlen($u) < 400), 0, 6));
+    $L = []; foreach (['p' => RPM_LYS_PRESET, 't' => RPM_LYS_TAKT, 'r' => RPM_LYS_ROEG, 'm' => RPM_LYS_BEAMS] as $k => $ok) { $v = (string)($_POST['lys_'.$k] ?? ''); $L[$k] = in_array($v, $ok, true) ? $v : ''; }
+    $L['f'] = trim(mb_substr((string)($_POST['lys_f'] ?? ''), 0, 60)); $L['x'] = trim(mb_substr((string)($_POST['lys_x'] ?? ''), 0, 200));
+    $L['v'] = ($_POST['lys_v'] ?? '') === '' ? '' : (string)min(75, max(0, (int)$_POST['lys_v']));
+    $r['lys'] = array_filter($L, fn($v) => $v !== '') ? $L : '';
     $r['transp'] = (string)max(-11, min(11, (int)$r['transp'])); if ($r['varighed'] !== '' && !rpm_dur($r['varighed'])) $r['varighed'] = '';
     if ($r['titel'] === '') { flash('Sangen skal have en titel.', 'err'); go('sang='.urlencode($id ?: 'ny')); }
     locked(function () use ($id, $r, &$id2) { $S = load('sange'); $found = false;
@@ -469,6 +473,12 @@ var save=function(){try{sessionStorage.setItem(k,n.scrollLeft)}catch(e){}};n.add
       <div><label>Status i repertoiret</label><select name="gruppe"><?php foreach (['Aktiv' => 'Aktiv – spilles', 'Øves' => 'Øves – på vej ind', 'Bobler' => 'Bobler – overvejes', 'Gammel' => 'Gammel – hviler'] as $v => $l) echo '<option value="'.$v.'"'.(($s['gruppe'] ?? 'Aktiv') === $v ? ' selected' : '').'>'.$l.'</option>'; ?></select></div></div>
     <label>🎸 Akkordforløb <span class="muted small">(vises som en oversigt, man kan folde ud over teksten – fx "OMKVÆD: Bm – G – D – A", én linje pr. del)</span></label>
     <textarea name="akk" rows="4" style="font-family:ui-monospace,Menlo,Consolas,monospace" placeholder="INTRO: Bm – G – D – Asus4&#10;VERS: D – Dmaj7/F# – Gsus2 – D"><?= h($s['akk'] ?? '') ?></textarea>
+    <?php $LY = rpm_lys($s); $sel = function ($n, $ok, $v) { $o = '<select name="'.$n.'"><option value="">–</option>'; foreach ($ok as $x) $o .= '<option'.($x === $v ? ' selected' : '').'>'.h($x).'</option>'; return $o.'</select>'; }; ?>
+    <details class="card" style="margin:6px 0 12px;background:#ffffff08"<?= $LY ? '' : ' open' ?>><summary>💡 Lys <span class="muted small"><?= $LY ? h($LY['p'].' · '.$LY['t'].' · røg '.$LY['r']).(!empty($LY['forslag']) ? ' (Claudes forslag – ret og gem)' : '') : '(ikke sat)' ?></span></summary>
+      <div class="grid3"><div><label>Preset</label><?= $sel('lys_p', RPM_LYS_PRESET, $LY['p'] ?? '') ?></div><div><label>Takt <span class="muted small">Fuld = følger trommer/bas · Blød = langsomt · Fast = står stille</span></label><?= $sel('lys_t', RPM_LYS_TAKT, $LY['t'] ?? '') ?></div><div><label>Røg</label><?= $sel('lys_r', RPM_LYS_ROEG, $LY['r'] ?? '') ?></div></div>
+      <div class="grid3"><div><label>Farver</label><input name="lys_f" value="<?= h($LY['f'] ?? '') ?>" placeholder="fx Rød/hvid"></div><div><label>Moving heads</label><?= $sel('lys_m', RPM_LYS_BEAMS, $LY['m'] ?? '') ?></div><div><label>Lysstyrke barer (% – maks 75)</label><input name="lys_v" type="number" min="0" max="75" value="<?= h((string)($LY['v'] ?? '')) ?>"></div></div>
+      <label>Særligt</label><input name="lys_x" value="<?= h($LY['x'] ?? '') ?>" placeholder="fx strobe i intro, lys på publikum i omkvæd">
+    </details>
     <label>🎧 Links til den originale indspilning <span class="muted small">(Spotify, YouTube, Apple Music, Tidal mv. – ét link pr. linje)</span></label>
     <textarea name="lyt" rows="2" placeholder="https://open.spotify.com/track/…"><?= h($s['lyt'] ?? '') ?></textarea>
     <p class="muted small" style="margin-top:-4px">Uden link vises en søgning på Spotify og YouTube automatisk.</p>

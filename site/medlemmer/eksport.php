@@ -48,7 +48,7 @@ foreach ($jobs as $id => $j) {
 }
 
 $songs = [];
-foreach ($SANGE as $s) $songs[$s['id']] = ['t' => $s['titel'], 'a' => $s['kunstner'], 'y' => $s['aar'], 'k' => $s['toneart'], 'b' => $s['tempo'], 'n' => $s['note'], 'c' => $s['akk'] ?? '', 'l' => array_map(fn($x) => [$x[0], $x[1]], rpm_lyt($s)), 'x' => $s['tekst'], 'tr' => (int)($s['transp'] ?? 0), 'd' => rpm_dur($s['varighed'] ?? ''), 'band' => $s['band'] ?? 'Partyband'];
+foreach ($SANGE as $s) $songs[$s['id']] = ['t' => $s['titel'], 'a' => $s['kunstner'], 'y' => $s['aar'], 'k' => $s['toneart'], 'b' => $s['tempo'], 'n' => $s['note'], 'c' => $s['akk'] ?? '', 'l' => array_map(fn($x) => [$x[0], $x[1]], rpm_lyt($s)), 'x' => $s['tekst'], 'tr' => (int)($s['transp'] ?? 0), 'd' => rpm_dur($s['varighed'] ?? ''), 'ly' => rpm_lys($s), 'band' => $s['band'] ?? 'Partyband'];
 
 $out = ['format' => 'replika-scene-1', 'lavet' => date('c'), 'af' => $me ? fornavn($me) : 'Onstage (automatisk)', 'ledere' => array_map('fornavn', leaders()), 'lister' => $lister, 'sange' => $songs];
 header('Content-Type: application/json; charset=utf-8');
