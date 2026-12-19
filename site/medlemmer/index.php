@@ -98,8 +98,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   }
 
   if (is_leader() && $a === 'lysjob') {
-    $gid = (string)($_POST['gig'] ?? ''); $lys = max(30, min(100, (int)($_POST['lys'] ?? 100))); $roeg = in_array($_POST['roeg'] ?? '', ['Normal', 'Halv', 'Ingen'], true) ? $_POST['roeg'] : 'Normal';
-    locked(function () use ($gid, $lys, $roeg) { $L = load('lysjob'); if ($lys === 100 && $roeg === 'Normal') unset($L[$gid]); else $L[$gid] = ['lys' => $lys, 'roeg' => $roeg]; save('lysjob', $L); });
+    $gid = (string)($_POST['gig'] ?? ''); $lys = max(30, min(100, (int)($_POST['lys'] ?? 100)));
+    $roeg = in_array($_POST['roeg'] ?? '', ['Lille', 'HalvHal', 'Hal', 'Hånd', 'Ingen'], true) ? $_POST['roeg'] : 'Lille';
+    $pause = in_array($_POST['pause'] ?? '', ['Blå', 'Varm', 'REPLIKA'], true) ? $_POST['pause'] : 'Blå';
+    locked(function () use ($gid, $lys, $roeg, $pause) { $L = load('lysjob'); $L[$gid] = ['lys' => $lys, 'roeg' => $roeg, 'pause' => $pause]; save('lysjob', $L); });
     flash('Lys i rummet er gemt – hent lysprogrammet igen på den bærbare.'); go('t=kom#j'.$gid);
   }
   if (is_leader() && $a === 'saet') {
@@ -256,6 +258,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($ok) locked(function () use ($gid) { $J = load('spillejob'); foreach ($J as &$x) if ($x['id'] === $gid) $x['google_bedt'] = date('c'); unset($x); save('spillejob', $J); });
     flash($ok ? 'Mailen er sendt til '.$j['email'].'.' : 'Mailen kunne ikke sendes.', $ok ? 'ok' : 'err'); go('t=admin#google');
   }
+  if ($a === 'roegniv' && is_admin()) {
+    $nv = []; foreach (range(1, 5) as $n) $nv[$n] = [max(0, min(100, (int)($_POST['p'][$n] ?? 0))), max(1, min(60, (int)($_POST['o'][$n] ?? 1))), max(5, min(600, (int)($_POST['h'][$n] ?? 60)))];
+    $ek = []; foreach (['Middel', 'Meget'] as $k) $ek[$k] = [max(0, min(100, (int)($_POST['ep'][$k] ?? 0))), max(1, min(60, (int)($_POST['eo'][$k] ?? 1))), max(5, min(600, (int)($_POST['eh'][$k] ?? 30)))];
+    locked(function () use ($nv, $ek) { $L = load('lysopsaetning'); $L['niv'] = $nv; $L['eks'] = $ek; save('lysopsaetning', $L); });
+    flash('Røg-niveauerne er gemt – hent lysprogrammet igen på den bærbare (start "REPLIKA lys").'); go('t=admin#roegniv');
+  }
   if ($a === 'lysbox' && is_admin()) {
     $b = []; foreach (['pv', 'ph', 'to', 'tn'] as $k) $b[$k] = max(0, min(255, (int)($_POST[$k] ?? 0)));
     locked(function () use ($b) { $L = load('lysopsaetning'); $L['box'] = $b; save('lysopsaetning', $L); });
@@ -385,11 +393,13 @@ function job_card(array $j, bool $upcoming): string {
     elseif ($sl !== '') $s .= '<ol class="sl">'.implode('', array_map(fn($x) => isset($x['saet']) ? '<li class="brk">'.h($x['saet']).'</li>' : '<li>'.h($x['titel']).(!empty($x['sang']) ? ' <span class="lytrow">'.rpm_lyt_html($x['sang']).'</span>' : '').'</li>', setlist_songs($sl))).'</ol>';
     $s .= '</details>';
     // lys i rummet
-    $LJ = load('lysjob')[$id] ?? []; $lv = (int)($LJ['lys'] ?? 100); $rg = $LJ['roeg'] ?? 'Normal';
-    $s .= '<details><summary>💡 Lys i rummet'.($LJ ? ' ('.$lv.' % · røg '.mb_strtolower($rg).')' : '').'</summary><p class="muted small">Tilpas lyset til rummet: lille lokale, lavt til loftet eller følsomme røgalarmer. Gælder alle sange ved dette job. Røg styres altid i hånden med skyderen og pust-knappen i QLC+. LED-barerne kører aldrig over 75 % af deres fulde styrke.</p>';
-    if (is_leader()) { $s .= '<form method="post" class="row">'.csrf_field().'<input type="hidden" name="a" value="lysjob"><input type="hidden" name="gig" value="'.h($id).'"><label>Lys <select name="lys">';
+    $LJ = load('lysjob')[$id] ?? []; $lv = (int)($LJ['lys'] ?? 100); $rg = (string)($LJ['roeg'] ?? 'Lille'); if (!in_array($rg, ['Lille', 'HalvHal', 'Hal', 'Hånd', 'Ingen'], true)) $rg = 'Lille'; $pf = (string)($LJ['pause'] ?? 'Blå');
+    $RUM = ['Lille' => 'Mindre festlokale (røg 2)', 'HalvHal' => 'Halv idrætshal (røg 3)', 'Hal' => 'Idrætshal (røg 4)', 'Hånd' => 'Røg i hånden', 'Ingen' => 'Ingen røg'];
+    $s .= '<details><summary>💡 Lys og røg i rummet <span class="muted small">('.h($RUM[$rg]).' · LED-barer '.$lv.' % · pause '.h(mb_strtolower($pf)).')</span></summary><p class="muted small">Rummet sætter røgens grundniveau, som kører hele aftenen – sange med Middel/Meget røg giver ekstra. Undervejs kan niveauet skrues op og ned i QLC+ (Røg 0–5) eller fra Onstage. Lysstyrken her dæmper kun LED-barerne (aldrig over 75 % af deres fulde styrke); moving heads kører altid fuld styrke.</p>';
+    if (is_leader()) { $s .= '<form method="post" class="row">'.csrf_field().'<input type="hidden" name="a" value="lysjob"><input type="hidden" name="gig" value="'.h($id).'"><label>LED-barer <select name="lys">';
       foreach ([100 => 'Normal (100 %)', 85 => 'Lidt dæmpet (85 %)', 70 => 'Dæmpet (70 %)', 50 => 'Meget dæmpet (50 %)'] as $v => $l2) $s .= '<option value="'.$v.'"'.($lv === $v ? ' selected' : '').'>'.$l2.'</option>';
-      $s .= '</select></label><label>Røg <select name="roeg">'; foreach (['Normal' => 'Normal (skyder op til fuld)', 'Halv' => 'Halv (skyder højst til halv)', 'Ingen' => 'Ingen røg'] as $v => $l2) $s .= '<option value="'.$v.'"'.($rg === $v ? ' selected' : '').'>'.$l2.'</option>';
+      $s .= '</select></label><label>Rum / røg <select name="roeg">'; foreach ($RUM as $v => $l2) $s .= '<option value="'.$v.'"'.($rg === $v ? ' selected' : '').'>'.$l2.'</option>';
+      $s .= '</select></label><label>Pauselys <select name="pause">'; foreach (['Blå' => 'Blå (roligt)', 'Varm' => 'Varm (hyggeligt)', 'REPLIKA' => 'REPLIKA-farver'] as $v => $l2) $s .= '<option value="'.$v.'"'.($pf === $v ? ' selected' : '').'>'.$l2.'</option>';
       $s .= '</select></label><button class="btn sm">Gem</button></form>'; }
     $s .= '<p class="row"><a class="btn sm sec" href="lysprogram.php?job='.h(rawurlencode((string)$id)).'">⬇ Hent lysprogram til QLC+</a></p><p class="muted small">Lysprogrammet bruger jobbets sætliste, lyset pr. sang og indstillingerne her. Åbnes med "REPLIKA lys"-genvejen på den bærbare.</p></details>';
     // vikar
@@ -764,6 +774,14 @@ var save=function(){try{sessionStorage.setItem(k,n.scrollLeft)}catch(e){}};n.add
       <div><label>Tilt – lige op (lodret, aldrig bagud)</label><input type="number" min="0" max="255" name="to" value="<?= (int)$BX['to'] ?>"></div>
       <div><label>Tilt – lavest (ud over publikum)</label><input type="number" min="0" max="255" name="tn" value="<?= (int)$BX['tn'] ?>"></div></div>
       <p><button class="btn sm">Gem område</button></p></form></details>
+  <?php $OPS = load('lysopsaetning'); $NV = array_replace([1 => [20, 2, 75], 2 => [25, 3, 60], 3 => [35, 5, 45], 4 => [50, 6, 30], 5 => [65, 8, 25]], (array)($OPS['niv'] ?? [])); $EK = array_replace(['Middel' => [20, 3, 30], 'Meget' => [35, 5, 15]], (array)($OPS['eks'] ?? [])); ?>
+  <details class="card" id="roegniv"><summary><b>💨 Røg-niveauer</b> <span class="muted small">– hvor meget røgmaskinen giver på hvert niveau</span></summary>
+    <p class="muted small">Grundniveauet kører hele aftenen: maskinen giver røg i nogle sekunder og holder pause. Rummet på jobbet vælger niveau (mindre festlokale = 2, halv idrætshal = 3, idrætshal = 4), og det kan skrues op og ned undervejs. Ekstra-røg lægges oven i på sange med Middel/Meget røg.</p>
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="a" value="roegniv">
+    <div style="overflow-x:auto"><table class="lg"><tr><th>Niveau</th><th>Ydelse %</th><th>Sek. tændt</th><th>Hvert sek.</th></tr>
+    <?php foreach ($NV as $n => [$pp, $oo, $hh]): ?><tr><td>Røg <?= (int)$n ?></td><td><input type="number" min="0" max="100" name="p[<?= (int)$n ?>]" value="<?= (int)$pp ?>"></td><td><input type="number" min="1" max="60" name="o[<?= (int)$n ?>]" value="<?= (int)$oo ?>"></td><td><input type="number" min="5" max="600" name="h[<?= (int)$n ?>]" value="<?= (int)$hh ?>"></td></tr><?php endforeach; ?>
+    <?php foreach ($EK as $k => [$pp, $oo, $hh]): ?><tr><td>Ekstra – <?= h(mb_strtolower($k)) ?></td><td><input type="number" min="0" max="100" name="ep[<?= h($k) ?>]" value="<?= (int)$pp ?>"></td><td><input type="number" min="1" max="60" name="eo[<?= h($k) ?>]" value="<?= (int)$oo ?>"></td><td><input type="number" min="5" max="600" name="eh[<?= h($k) ?>]" value="<?= (int)$hh ?>"></td></tr><?php endforeach; ?>
+    </table></div><p class="muted small">Ekstra: "Ydelse %" lægges oven i rummets niveau. "Meget" giver også et kraftigt pust ved sangens start.</p><p><button class="btn sm">Gem røg-niveauer</button></p></form></details>
   <?php $IN = indst(); $gurl = $IN['google_review_url'] ?? ''; ?>
   <div class="card" id="google"><b>⭐ Google-anmeldelser</b>
     <p class="muted small">Anmeldelser på Google får REPLIKA til at ligge højere, når folk søger efter et band. Indsæt linket fra jeres Google-virksomhedsprofil (<i>"Bed om anmeldelser" → Kopiér link</i>).</p>

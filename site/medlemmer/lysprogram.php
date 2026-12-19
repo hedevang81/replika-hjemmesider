@@ -45,7 +45,14 @@ if ($jobId !== '') { [$items] = all_items(); $alle = array_merge(load('spillejob
     usort($kand, fn($a, $b) => strcmp((string)$a['dato'], (string)$b['dato'])); $job = $kand[0] ?? null; $jobId = $job ? (string)$job['id'] : '';
   } else foreach ($alle as $j) if ((string)$j['id'] === $jobId) { $job = $j; break; } }
 $rum = $job ? (load('lysjob')[$jobId] ?? []) : [];
-$niveau = max(30, min(100, (int)($rum['lys'] ?? 100))); $roegRum = in_array($rum['roeg'] ?? '', ['Ingen', 'Halv'], true) ? $rum['roeg'] : 'Normal';
+$niveau = max(30, min(100, (int)($rum['lys'] ?? 100)));   // dæmper KUN LED-barerne – alt andet kører fuld styrke
+// Røg: rummet giver et grundniveau (1–5), som kører hele aftenen; sange med Middel/Meget giver ekstra. 'Hånd' = kun skyder/pust.
+const LP_RUM = ['Lille' => ['Mindre festlokale', 2], 'HalvHal' => ['Halv idrætshal', 3], 'Hal' => ['Idrætshal', 4], 'Hånd' => ['Røg i hånden', 0], 'Ingen' => ['Ingen røg', 0]];
+$roegRum = (string)($rum['roeg'] ?? 'Lille'); if ($roegRum === 'Normal' || $roegRum === 'Halv') $roegRum = 'Hånd'; if (!isset(LP_RUM[$roegRum])) $roegRum = 'Lille';
+$pauseFarve = in_array($rum['pause'] ?? '', ['Blå', 'Varm', 'REPLIKA'], true) ? $rum['pause'] : 'Blå';
+$OPS = load('lysopsaetning');
+$NIV = array_replace([1 => [20, 2, 75], 2 => [25, 3, 60], 3 => [35, 5, 45], 4 => [50, 6, 30], 5 => [65, 8, 25]], array_map(fn($a) => array_map('intval', (array)$a), (array)($OPS['niv'] ?? [])));   // [ydelse %, sek. tændt, hvert sek.]
+$EKS = array_replace(['Middel' => [20, 3, 30], 'Meget' => [35, 5, 15]], array_map(fn($a) => array_map('intval', (array)$a), (array)($OPS['eks'] ?? [])));   // [+ydelse %, sek. tændt, hvert sek.]
 $lister = [];
 if ($job) {
   $txt = (string)($SAET[$jobId] ?? '');
@@ -124,42 +131,58 @@ $hj = []; foreach (['øverst venstre' => [0, 0], 'øverst højre' => [1, 0], 'ne
 $TEST = lp_chaser('Test: bevægelsesområde', 'Moving heads/Test', $hj, 0, 1000, true);
 // Grundlys: shutter/strobe-kanaler, som sangene ikke rører – så Strobe kan lægges oven på en sang
 $GRUND = lp_scene('Grundlys (shutter åben)', 'Effekter', array_merge(array_map(fn($b) => [$b[0], [6 => 0, 7 => 40, 9 => 0]], LP_BARS), array_map(fn($h) => [$h[0], [2 => 30, 8 => 0]], LP_HEADS), [[LP_RAGE[0], [5 => 0]]]));   // 2 = pan/tilt-hastighed: lidt dæmpet, så beams glider ved skift
-$roegNiv = 255;
-$RON = lp_scene('Røg – pust', 'Røg', [[LP_RAGE[0], [0 => $roegNiv]]]); $ROFF = lp_scene('Røg – stop', 'Røg', [[LP_RAGE[0], [0 => 0]]]);
-// Røg styres i hånden: skyder (rolig, lav ydelse) + pust-knap. Vores maskine fylder hurtigt rummet, så intet kører automatisk.
-// Røg pr. sang i Backstage vises kun som påmindelse i sætlisten. "Lys i rummet": Halv = skyderen går højst til halv, Ingen = ingen røg.
-$roegMaks = $roegRum === 'Ingen' ? 0 : ($roegRum === 'Halv' ? 128 : 255);
+$RON = lp_scene('Røg – pust (fuld)', 'Røg', [[LP_RAGE[0], [0 => 255]]]); $ROFF = lp_scene('Røg – stop', 'Røg', [[LP_RAGE[0], [0 => 0]]]);
+$grund = LP_RUM[$roegRum][1]; $auto = $roegRum !== 'Hånd' && $roegRum !== 'Ingen';
+$roegScene = fn(int $pct) => lp_scene('Røg '.$pct.' %', 'Røg', [[LP_RAGE[0], [0 => (int)round(max(0, min(100, $pct)) * 2.55)]]]);
+$RNIV = [];   // grundniveauer 1–5 (kører hele aftenen, også mellem sangene)
+if ($auto) foreach ($NIV as $n => [$pct, $on, $hver]) $RNIV[$n] = lp_chaser('Røg – niveau '.$n, 'Røg', [[$roegScene($pct), max(1, $on) * 1000], [$ROFF, max(1, $hver - $on) * 1000]], 0, 1000, true);
+$REKS = [];   // ekstra røg på udvalgte sange, afstemt efter rummets niveau
+if ($auto && $grund) { $bp = $NIV[$grund][0];
+  foreach ($EKS as $k => [$plus, $on, $hver]) { $st = [];
+    if ($k === 'Meget') $st[] = [$roegScene(min(100, $bp + $plus + 15)), ($on + 2) * 1000];
+    $st[] = [$ROFF, max(1, $hver - $on) * 1000]; $st[] = [$roegScene(min(100, $bp + $plus)), max(1, $on) * 1000];
+    $REKS[$k] = lp_chaser('Røg – ekstra '.mb_strtolower($k), 'Røg', $st, 0, 1000, true); } }
+$roegMaks = $roegRum === 'Hånd' ? 255 : 0;   // skyder kun i 'Røg i hånden'
 $m75 = (int)round(0.75 * 255 * $niveau / 100);
 $alleBar = fn(array $v) => array_map(fn($b) => [$b[0], $v], LP_BARS);
 $UV = lp_scene('UV-øjeblik', 'Effekter', array_merge($alleBar([0, 0, 0, 0, 0, 255, 0, 40, $m75, 0]), array_map(fn($h) => [$h[0], [3 => 0, 4 => 0, 5 => 0, 6 => 0, 7 => 0]], LP_HEADS)));
 $STROBE = lp_scene('Strobe', 'Effekter', array_merge($alleBar([0, 0, 0, 255, 0, 0, 0, 80, $m75, 0]), array_map(fn($h) => [$h[0], [3 => 255, 4 => 0, 5 => 0, 6 => 0, 7 => 255, 8 => 120]], LP_HEADS)));
-$PAUSE = lp_scene('Pause (dæmpet, logofarver)', 'Effekter', array_merge(array_map(fn($b, $n) => [$b[0], array_merge(LP_C[$n % 2 ? 'gul' : 'lilla'], [0, 40, (int)round(64 * $niveau / 100), 0])], LP_BARS, array_keys(LP_BARS)),
-  array_map(fn($h) => [$h[0], [3 => 0, 4 => 0, 5 => 0, 6 => 0, 7 => 0]], LP_HEADS)), 3000);
+// Pauselys: alt dæmpet til ca. 28 %, roligt – vælges pr. job (standard blå) og kan skiftes i QLC+
+$PT = ['Blå' => ['blå', 'dyb blå'], 'Varm' => ['rav', 'varm gul'], 'REPLIKA' => ['lilla', 'gul']];
+$PAUSER = [];
+$lpPause = function (string $pn, string $suf) use ($PT, $MOV) { $pc = $PT[$pn]; $pd = 72; $vals = [];
+  foreach (LP_BARS as $bi => [$fx]) $vals[] = [$fx, LP_C[$pc[$bi % 2]] + [6 => 0, 7 => 40, 8 => $pd, 9 => 0]];
+  foreach (LP_HEADS as $hi => [$fx]) { $hc = lp_head($pc[($hi + 1) % 2]); $vals[] = [$fx, [2 => 30, 3 => $pd, 4 => $hc[0], 5 => $hc[1], 6 => $hc[2], 7 => $hc[3], 8 => 0]]; }
+  $rc = lp_head($pc[0]); $vals[] = [LP_RAGE[0], [1 => $pd, 2 => $rc[0], 3 => $rc[1], 4 => $rc[2], 5 => 0]];
+  return lp_coll('Pauselys – '.$pn.$suf, 'Effekter', [lp_scene('Pauselys '.$pn.' (28 %)'.$suf, 'Effekter', $vals, 3000), $MOV['Rolig']]); };
+// Knapperne og sætlisten har hver deres kopi – ellers stopper QLC+'s solo-gruppe sætlisten, når pausen starter fra den
+foreach (array_keys($PT) as $pn) $PAUSER[$pn] = $lpPause($pn, ' (knap)');
+$PAUSE = $lpPause($pauseFarve, '');
 
 /* ---------- Sange ---------- */
 $lavet = [];
 function lp_bpm(array $s): int { $b = (int)preg_replace('/\D.*$/', '', trim((string)($s['tempo'] ?? ''))); return ($b < 50 || $b > 220) ? 120 : $b; }
 function lp_sang(array $s, string $path, int $bpmFra = 0): array {   // $bpmFra: tempo fra forrige sang ved direkte overgang
-  global $MOV, $niveau, $fuld, $lavet, $GRUND, $roegMaks;
+  global $MOV, $niveau, $fuld, $lavet, $GRUND, $roegMaks, $REKS, $auto;
   $k = (($s['id'] ?? '') ?: 'x'.md5($s['titel'])).($bpmFra ? '@'.$bpmFra : ''); if (isset($lavet[$k])) return $lavet[$k];
   $titel = (string)$s['titel']; $l = isset($s['id']) ? rpm_lys($s) : [];
   if (!$l) $l = ['p' => 'Pop', 'f' => 'REPLIKA', 't' => 'Blød', 'r' => 'Ingen', 'v' => 65, 'm' => 'Rolig', 'x' => ''];
   $t = in_array($l['t'], ['Fuld', 'Blød', 'Fast'], true) ? $l['t'] : 'Blød';
   $cols = lp_farver((string)$l['f']);
   $master = (int)round(min(75, (int)($l['v'] ?: 75)) / 100 * 255 * $niveau / 100);
-  $hdim = (int)round(($master >= 166 * $niveau / 100 ? 255 : ($master >= 115 * $niveau / 100 ? 170 : 120)) * $niveau / 100);
+  $hdim = 255;   // moving heads kører altid fuld styrke – kun LED-barerne dæmpes
   $looks = [];
   foreach ($cols as $n => $c) { $vals = [];
     foreach (LP_BARS as $bi => [$fx]) $vals[] = [$fx, LP_C[$t === 'Fuld' ? $cols[($n + $bi) % count($cols)] : $c] + [8 => $master]];
     foreach (LP_HEADS as $hi => [$fx]) { $hc = lp_head($cols[($n + $hi + 1) % count($cols)]); $vals[] = [$fx, [3 => ($l['m'] === 'Spot' && $hi !== 1) ? 0 : $hdim, 4 => $hc[0], 5 => $hc[1], 6 => $hc[2], 7 => $hc[3]]]; }
-    $rc = lp_head($c); $vals[] = [LP_RAGE[0], [1 => 191, 2 => $rc[0], 3 => $rc[1], 4 => $rc[2]]];
+    $rc = lp_head($c); $vals[] = [LP_RAGE[0], [1 => 255, 2 => $rc[0], 3 => $rc[1], 4 => $rc[2]]];
     $looks[] = lp_scene($titel.' – farve '.($n + 1), $path.'/Farver', $vals, $t === 'Fuld' ? 0 : 1500); }
   $bpm = $bpmFra ?: lp_bpm($s);
   if ($t === 'Fuld') { $look = lp_chaser($titel.' – lys (Fuld)', $path, $looks, 0, (int)round(60000 / $bpm)); $fuld[] = $look; }
   elseif ($t === 'Blød') $look = lp_chaser($titel.' – lys (Blød)', $path, $looks, 2500, 5000);
   else $look = $looks[0];
-  $parts = [$GRUND, $look, $MOV[$l['m']] ?? $MOV['Rolig']];
-  $note = $l['p'].' · '.$t.(($roegMaks && $l['r'] && $l['r'] !== 'Ingen') ? ' · 💨 røg: '.mb_strtolower((string)$l['r']).' (i hånden)' : '').($l['x'] ? ' – '.$l['x'] : '');
+  $parts = [$GRUND, $look, $MOV[$l['m']] ?? $MOV['Rolig']]; if (isset($REKS[$l['r']])) $parts[] = $REKS[$l['r']];
+  $note = $l['p'].' · '.$t.(isset($REKS[$l['r']]) ? ' · 💨 ekstra røg ('.mb_strtolower((string)$l['r']).')' : (($roegMaks && in_array($l['r'], ['Middel', 'Meget'], true)) ? ' · 💨 røg: '.mb_strtolower((string)$l['r']).' (i hånden)' : '')).($l['x'] ? ' – '.$l['x'] : '');
   return $lavet[$k] = [lp_coll($titel, $path, $parts), $note];
 }
 // Mellem sange: roligt lys i næste sangs farver (dæmpet), beams glider langsomt over publikum, ingen røg
@@ -170,7 +193,7 @@ function lp_mellem(array $s): int {
   $l = isset($s['id']) ? rpm_lys($s) : []; $cols = lp_farver((string)($l['f'] ?? 'REPLIKA'));
   $m = (int)round(0.45 * 255 * $niveau / 100); $vals = [];
   foreach (LP_BARS as $bi => [$fx]) $vals[] = [$fx, LP_C[$cols[$bi % count($cols)]] + [8 => $m]];
-  foreach (LP_HEADS as $hi => [$fx]) { $hc = lp_head($cols[($hi + 1) % count($cols)]); $vals[] = [$fx, [3 => (int)round(110 * $niveau / 100), 4 => $hc[0], 5 => $hc[1], 6 => $hc[2], 7 => $hc[3]]]; }
+  foreach (LP_HEADS as $hi => [$fx]) { $hc = lp_head($cols[($hi + 1) % count($cols)]); $vals[] = [$fx, [3 => 255, 4 => $hc[0], 5 => $hc[1], 6 => $hc[2], 7 => $hc[3]]]; }
   $sc = lp_scene('Mellem → '.$s['titel'], 'Mellem sange', $vals, 2000);
   return $mellem[$k] = lp_coll('Mellem sange → '.$s['titel'], 'Mellem sange', [$GRUND, $sc, $MOV['Publikum-rolig']]);
 }
@@ -196,16 +219,20 @@ $i = 0; foreach ($cue as $navn => $ch) { [$x, $w] = $cueW[$i] ?? [10, 300];
 $btn = function (array &$to, string $cap, int $f, int $x, int $y, string $act, string $bg, string $key, int $w = 150, int $h = 70) use (&$wid, $q, $app, $argb) {
   $to[] = '<Button Caption="'.$q($cap).'" ID="'.(++$wid).'" Icon="">'."\n".'<WindowState Visible="True" X="'.$x.'" Y="'.$y.'" Width="'.$w.'" Height="'.$h.'"/>'."\n".$app($argb($bg), $argb($bg === 'c9a400' ? '000000' : 'ffffff'))."\n".'<Function ID="'.$f.'"/>'."\n<Action>$act</Action>\n<Key>$key</Key>\n".'<Intensity Adjust="False">100</Intensity>'."\n</Button>"; };
 // Pause og UV ligger i samme "solo"-gruppe som sætlisterne: de sætter sangens lys på pause (fortsæt med Enter/Play)
-$btn($S, 'Pause-lys (P)', $PAUSE, 10, 465, 'Toggle', '3a2f4f', 'P', 300);
-$btn($S, 'UV-øjeblik (U)', $UV, 320, 465, 'Toggle', '4b1f8a', 'U', 300);
-$btn($S, 'Test bevægelsesområde', $TEST, 630, 465, 'Toggle', '23404f', 'F12', 320);
+$px = 10; foreach (['Blå' => ['1c3f8a', 'P'], 'Varm' => ['8a5a12', 'O'], 'REPLIKA' => ['5a2a8a', 'I']] as $pn => [$pbg, $pk]) { $btn($S, 'Pause – '.$pn.' ('.$pk.')'.($pn === $pauseFarve ? ' ★' : ''), $PAUSER[$pn], $px, 465, 'Toggle', $pbg, $pk, 180); $px += 186; }
+$btn($S, 'UV-øjeblik (U)', $UV, 568, 465, 'Toggle', '4b1f8a', 'U', 180);
+$btn($S, 'Test område', $TEST, 754, 465, 'Toggle', '23404f', 'F12', 196);
 $V[] = '<SoloFrame Caption="" ID="'.(++$wid).'">'."\n".$app('Default', 'Default', 'None')."\n".'<WindowState Visible="True" X="0" Y="0" Width="960" Height="550"/>'."\n<AllowChildren>True</AllowChildren>\n<AllowResize>True</AllowResize>\n<ShowHeader>False</ShowHeader>\n<ShowEnableButton>False</ShowEnableButton>\n<Mixing>False</Mixing>\n<Collapsed>False</Collapsed>\n<Disabled>False</Disabled>\n".implode("\n", $S)."\n</SoloFrame>";
 // Lægges oven på sangen
 $y = 380; foreach ([['Strobe – hold (S)', $STROBE, 'Flash', 'c9a400', 'S'], ['Blackout (B)', 4294967295, 'Blackout', '000000', 'B'], ['Sluk alt (Esc)', 4294967295, 'StopAll', '8a1f3a', 'Escape']] as [$cap, $f, $act, $bg, $key]) {
   $btn($V, $cap, (int)$f, 970, $y, $act, $bg, $key, 200, 40); $y += 44; }
-if ($roegMaks) {
-  $btn($V, 'Røgpust – hold (R)', $RON, 1180, 10, 'Flash', '355f7a', 'R', 110, 60);
-  $V[] = '<Slider Caption="Røg – rolig'.($roegMaks < 255 ? ' (halv)' : '').'" ID="'.(++$wid).'" WidgetStyle="Slider" InvertedAppearance="false">'."\n".'<WindowState Visible="True" X="1180" Y="80" Width="110" Height="470"/>'."\n".$app('Default', 'Default', 'Sunken')."\n".'<SliderMode ValueDisplayStyle="Percentage" ClickAndGoType="None" Monitor="false">Level</SliderMode>'."\n".'<Level LowLimit="0" HighLimit="'.$roegMaks.'" Value="0">'."\n".'<Channel Fixture="'.LP_RAGE[0].'">0</Channel>'."\n</Level>\n<Playback>\n<Function>4294967295</Function>\n</Playback>\n</Slider>"; }
+if ($roegRum !== 'Ingen') $btn($V, 'Røgpust – hold (R)', $RON, 1180, 10, 'Flash', '355f7a', 'R', 120, 60);
+if ($roegMaks) {   // røg i hånden: rolig skyder
+  $V[] = '<Slider Caption="Røg – rolig" ID="'.(++$wid).'" WidgetStyle="Slider" InvertedAppearance="false">'."\n".'<WindowState Visible="True" X="1180" Y="80" Width="120" Height="470"/>'."\n".$app('Default', 'Default', 'Sunken')."\n".'<SliderMode ValueDisplayStyle="Percentage" ClickAndGoType="None" Monitor="false">Level</SliderMode>'."\n".'<Level LowLimit="0" HighLimit="'.$roegMaks.'" Value="0">'."\n".'<Channel Fixture="'.LP_RAGE[0].'">0</Channel>'."\n</Level>\n<Playback>\n<Function>4294967295</Function>\n</Playback>\n</Slider>"; }
+if ($auto) {   // røg-niveau 0–5: grundniveau kører hele aftenen – tryk op/ned, hvis der kommer for lidt/for meget
+  $R5 = []; $ry = 10; $rw = 0;
+  foreach ([0 => lp_scene('Røg – fra (knap)', 'Røg', [[LP_RAGE[0], [0 => 0]]])] + $RNIV as $n => $f) { $R5[] = '<Button Caption="'.$q('Røg '.$n.($n === $grund ? ' ★' : '').($n === 0 ? ' (fra)' : '')).'" ID="'.(++$wid).'" Icon="">'."\n".'<WindowState Visible="True" X="5" Y="'.$ry.'" Width="110" Height="62"/>'."\n".$app($argb($n === 0 ? '333333' : '2f5f7a'), $argb('ffffff'))."\n".'<Function ID="'.$f.'"/>'."\n<Action>Toggle</Action>\n<Key>Alt+".$n."</Key>\n".'<Intensity Adjust="False">100</Intensity>'."\n</Button>"; $ry += 68; }
+  $V[] = '<SoloFrame Caption="Røg-niveau" ID="'.(++$wid).'">'."\n".$app('Default', 'Default', 'Sunken')."\n".'<WindowState Visible="True" X="1180" Y="80" Width="120" Height="420"/>'."\n<AllowChildren>True</AllowChildren>\n<AllowResize>True</AllowResize>\n<ShowHeader>False</ShowHeader>\n<ShowEnableButton>False</ShowEnableButton>\n<Mixing>False</Mixing>\n<Collapsed>False</Collapsed>\n<Disabled>False</Disabled>\n".implode("\n", $R5)."\n</SoloFrame>"; }
 // Tempo: stortrommen "trykker" på tempoknappen; uden lyd kører lyset videre i sidste tempo, og T retter i hånden
 $sd = ++$wid; $sdf = '';
 foreach (array_unique($fuld) as $f) $sdf .= '<Function FadeIn="0" FadeOut="0" Duration="6">'.$f."</Function>\n";
@@ -220,7 +247,7 @@ foreach (LP_HEADS as [$i2, $nm, $ad]) $fix .= "  <Fixture>\n   <Manufacturer>Sta
 $fix .= "  <Fixture>\n   <Manufacturer>Generic</Manufacturer>\n   <Model>Generic</Model>\n   <Mode>Generic</Mode>\n   <ID>".LP_RAGE[0]."</ID>\n   <Name>".$q(LP_RAGE[1])."</Name>\n   <Universe>0</Universe>\n   <Address>".(LP_RAGE[2] - 1)."</Address>\n   <Channels>6</Channels>\n  </Fixture>\n";
 foreach ([['LED-barer', LP_BARS], ['Moving heads', LP_HEADS]] as $gi => [$gn, $gl]) $fix .= '  <FixtureGroup ID="'.$gi.'">'."\n   <Name>$gn</Name>\n".'   <Size X="4" Y="1"/>'."\n".implode('', array_map(fn($f, $n) => '   <Head X="'.$n.'" Y="0" Fixture="'.$f[0].'">0</Head>'."\n", $gl, array_keys($gl)))."  </FixtureGroup>\n";
 $titel = $job ? job_title($job).' '.dk((string)$job['dato'], false) : 'Standard';
-$xml = '<?xml version="1.0" encoding="UTF-8"?>'."\n<!DOCTYPE Workspace>\n".'<Workspace xmlns="http://www.qlcplus.org/Workspace" CurrentWindow="VirtualConsole">'."\n <Creator>\n  <Name>Q Light Controller Plus</Name>\n  <Version>4.14.4</Version>\n  <Author>".$q('REPLIKA Backstage · '.$titel.' · lys '.$niveau.' % · røg '.mb_strtolower($roegRum).' · '.date('d-m-Y H:i'))."</Author>\n </Creator>\n <Engine>\n  <InputOutputMap>\n".'   <BeatGenerator BeatType="Disabled" BPM="0"/>'."\n".'   <Universe Name="Universe 1" ID="0">'."\n".'    <Output Plugin="DMX USB" UID="DMX USB PRO - DMX Output 1 - (S/N: EN286107)" Line="0"/>'."\n   </Universe>\n  </InputOutputMap>\n".$fix
+$xml = '<?xml version="1.0" encoding="UTF-8"?>'."\n<!DOCTYPE Workspace>\n".'<Workspace xmlns="http://www.qlcplus.org/Workspace" CurrentWindow="VirtualConsole">'."\n <Creator>\n  <Name>Q Light Controller Plus</Name>\n  <Version>4.14.4</Version>\n  <Author>".$q('REPLIKA Backstage · '.$titel.' · LED-barer '.$niveau.' % · '.LP_RUM[$roegRum][0].' · pause '.$pauseFarve.' · '.date('d-m-Y H:i'))."</Author>\n </Creator>\n <Engine".($auto && $grund ? ' Autostart="'.$RNIV[$grund].'"' : '').">\n  <InputOutputMap>\n".'   <BeatGenerator BeatType="Disabled" BPM="0"/>'."\n".'   <Universe Name="Universe 1" ID="0">'."\n".'    <Output Plugin="DMX USB" UID="DMX USB PRO - DMX Output 1 - (S/N: EN286107)" Line="0"/>'."\n   </Universe>\n  </InputOutputMap>\n".$fix
   .implode("\n", array_map(fn($b) => preg_replace('/^/m', '  ', $b), $X))."\n </Engine>\n <VirtualConsole>\n  <Frame Caption=\"\">\n".$app()."\n<AllowChildren>True</AllowChildren>\n<AllowResize>True</AllowResize>\n".implode("\n", $V)."\n  </Frame>\n  <Properties>\n".'   <Size Width="1300" Height="580"/>'."\n".'   <GrandMaster Visible="1" ChannelMode="Intensity" ValueMode="Reduce" SliderMode="Normal"/>'."\n  </Properties>\n </VirtualConsole>\n <SimpleDesk>\n  <Engine/>\n </SimpleDesk>\n</Workspace>\n";
 header('Content-Type: application/xml; charset=utf-8');
 header('Content-Disposition: attachment; filename="REPLIKA lys - aktuelt.qxw"');
