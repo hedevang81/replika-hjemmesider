@@ -92,24 +92,36 @@ function lp_coll(string $name, string $path, array $fs): int {
   foreach (array_values($fs) as $n => $f) $s .= '  <Step Number="'.$n.'">'.$f.'</Step>'."\n";
   $X[] = $s.' </Function>'; return $i;
 }
-function lp_efx(string $name, string $algo, int $w, int $h, int $yoff = 90, int $dur = 4000, array $offs = [0, 0, 0, 0], array $dirs = ['Forward', 'Forward', 'Forward', 'Forward']): int {
-  global $X, $fid, $q; $i = $fid++;
+// Sikkert bevægelsesområde for moving heads (måles på bagbroen og gemmes i Backstage under Admin).
+// Opad til lodret er tilladt (fx søjler lige op), men aldrig bagud mod bandet/væggen.
+$BOX = array_merge(['pv' => 90, 'ph' => 165, 'to' => 60, 'tn' => 120], array_map('intval', (array)(load('lysopsaetning')['box'] ?? [])));
+function lp_x(float $f): int { global $BOX; return (int)round($BOX['pv'] + max(0, min(1, $f)) * ($BOX['ph'] - $BOX['pv'])); }   // 0 = venstre, 1 = højre
+function lp_y(float $f): int { global $BOX; return (int)round($BOX['to'] + max(0, min(1, $f)) * ($BOX['tn'] - $BOX['to'])); }   // 0 = øverst, 1 = nederst
+function lp_efx(string $name, string $algo, float $fw, float $fh, float $fy = 0.5, int $dur = 4000, array $offs = [0, 0, 0, 0], array $dirs = ['Forward', 'Forward', 'Forward', 'Forward']): int {
+  global $X, $fid, $q, $BOX; $i = $fid++;
+  $fy = max($fh / 2, min(1 - $fh / 2, $fy));   // hold hele figuren inde i området
+  $w = (int)floor(abs($BOX['ph'] - $BOX['pv']) / 2 * $fw); $h = (int)floor(abs($BOX['tn'] - $BOX['to']) / 2 * $fh);
+  $xoff = lp_x(0.5); $yoff = lp_y($fy);
   $s = ' <Function ID="'.$i.'" Type="EFX" Name="'.$q($name).'" Path="Moving heads">'."\n";
   foreach (LP_HEADS as $n => [$fx]) $s .= "  <Fixture>\n   <ID>$fx</ID>\n   <Head>0</Head>\n   <Mode>0</Mode>\n   <Direction>{$dirs[$n]}</Direction>\n   <StartOffset>{$offs[$n]}</StartOffset>\n  </Fixture>\n";
   $s .= "  <PropagationMode>Parallel</PropagationMode>\n".'  <Speed FadeIn="0" FadeOut="0" Duration="'.$dur.'"/>'."\n  <Direction>Forward</Direction>\n  <RunOrder>Loop</RunOrder>\n  <Algorithm>$algo</Algorithm>\n  <Width>$w</Width>\n  <Height>$h</Height>\n  <Rotation>0</Rotation>\n  <StartOffset>0</StartOffset>\n  <IsRelative>0</IsRelative>\n";
-  $s .= "  <Axis Name=\"X\">\n   <Offset>127</Offset>\n   <Frequency>1</Frequency>\n   <Phase>90</Phase>\n  </Axis>\n  <Axis Name=\"Y\">\n   <Offset>$yoff</Offset>\n   <Frequency>1</Frequency>\n   <Phase>0</Phase>\n  </Axis>\n";
+  $s .= "  <Axis Name=\"X\">\n   <Offset>$xoff</Offset>\n   <Frequency>1</Frequency>\n   <Phase>90</Phase>\n  </Axis>\n  <Axis Name=\"Y\">\n   <Offset>$yoff</Offset>\n   <Frequency>1</Frequency>\n   <Phase>0</Phase>\n  </Axis>\n";
   $X[] = $s.' </Function>'; return $i;
 }
 // Moving heads: positionskanalen 2 (hastighed) = 90, så de glider i stedet for at springe
 $pos = fn(string $name, array $pts) => lp_scene($name, 'Moving heads', array_map(fn($h, $p) => [$h[0], [0 => $p[0], 1 => $p[1]]], LP_HEADS, $pts));
-$MOV = ['Vifte' => lp_efx('Vifte', 'Line', 150, 0, 90, 4000, [0, 60, 120, 180]), 'Kryds' => lp_efx('Kryds', 'Line', 120, 0, 90, 4000, [0, 0, 0, 0], ['Forward', 'Backward', 'Forward', 'Backward']),
-  'Sweep' => lp_efx('Sweep', 'Line', 200, 0, 90, 8000), 'Cirkel' => lp_efx('Cirkel', 'Circle', 90, 70, 90, 4000, [0, 90, 180, 270]),
-  'Bølger' => lp_efx('Bølger', 'Eight', 120, 40, 90, 9000, [0, 45, 90, 135]), 'Søgelys' => lp_efx('Søgelys (salen)', 'Circle', 200, 70, 110, 7000, [0, 90, 180, 270]),
-  'Rolig' => lp_efx('Rolig bevægelse', 'Circle', 40, 25, 90, 12000, [0, 90, 180, 270])];
+$MOV = ['Vifte' => lp_efx('Vifte', 'Line', 1.0, 0, 0.45, 4000, [0, 60, 120, 180]), 'Kryds' => lp_efx('Kryds', 'Line', 0.8, 0, 0.5, 4000, [0, 0, 0, 0], ['Forward', 'Backward', 'Forward', 'Backward']),
+  'Sweep' => lp_efx('Sweep', 'Line', 1.0, 0, 0.7, 8000), 'Cirkel' => lp_efx('Cirkel', 'Circle', 0.6, 0.45, 0.5, 4000, [0, 90, 180, 270]),
+  'Bølger' => lp_efx('Bølger', 'Eight', 0.8, 0.35, 0.5, 9000, [0, 45, 90, 135]), 'Søgelys' => lp_efx('Søgelys (salen)', 'Circle', 1.0, 0.5, 0.65, 7000, [0, 90, 180, 270]),
+  'Rolig' => lp_efx('Rolig bevægelse', 'Circle', 0.3, 0.2, 0.5, 12000, [0, 90, 180, 270])];
 $taktEfx = [$MOV['Vifte'], $MOV['Kryds'], $MOV['Cirkel']];
-$MOV['Søjler'] = $pos('Søjler lige op', array_fill(0, 4, [127, 20]));
-$MOV['Publikum'] = $pos('Lys på publikum', [[105, 115], [120, 120], [134, 120], [149, 115]]);
-$MOV['Spot'] = $pos('Spot på sangeren', array_fill(0, 4, [127, 95]));
+$MOV['Søjler'] = $pos('Søjler lige op', array_map(fn($f) => [lp_x($f), lp_y(0)], [0.35, 0.45, 0.55, 0.65]));
+$MOV['Publikum'] = $pos('Lys på publikum', array_map(fn($f) => [lp_x($f), lp_y(0.9)], [0.2, 0.4, 0.6, 0.8]));
+$MOV['Spot'] = $pos('Spot på sangeren', array_fill(0, 4, [lp_x(0.5), lp_y(0.6)]));
+// Test af området: alle beams kører rundt i hjørnerne (hvidt), så grænserne kan tjekkes
+$hj = []; foreach (['øverst venstre' => [0, 0], 'øverst højre' => [1, 0], 'nederst højre' => [1, 1], 'nederst venstre' => [0, 1]] as $nv => [$fx2, $fy2])
+  $hj[] = [lp_scene('Område – '.$nv, 'Moving heads/Test', array_map(fn($h) => [$h[0], [0 => lp_x($fx2), 1 => lp_y($fy2), 2 => 30, 3 => 255, 4 => 0, 5 => 0, 6 => 0, 7 => 255, 8 => 0]], LP_HEADS)), 2500];
+$TEST = lp_chaser('Test: bevægelsesområde', 'Moving heads/Test', $hj, 0, 1000, true);
 // Grundlys: shutter/strobe-kanaler, som sangene ikke rører – så Strobe kan lægges oven på en sang
 $GRUND = lp_scene('Grundlys (shutter åben)', 'Effekter', array_merge(array_map(fn($b) => [$b[0], [6 => 0, 7 => 40, 9 => 0]], LP_BARS), array_map(fn($h) => [$h[0], [2 => 30, 8 => 0]], LP_HEADS), [[LP_RAGE[0], [5 => 0]]]));   // 2 = pan/tilt-hastighed: lidt dæmpet, så beams glider ved skift
 $roegNiv = 255;
@@ -162,7 +174,7 @@ function lp_mellem(array $s): int {
   $sc = lp_scene('Mellem → '.$s['titel'], 'Mellem sange', $vals, 2000);
   return $mellem[$k] = lp_coll('Mellem sange → '.$s['titel'], 'Mellem sange', [$GRUND, $sc, $MOV['Publikum-rolig']]);
 }
-$MOV['Publikum-rolig'] = lp_efx('Rolig over publikum', 'Line', 120, 0, 115, 14000, [0, 90, 180, 270]);
+$MOV['Publikum-rolig'] = lp_efx('Rolig over publikum', 'Line', 0.8, 0, 0.85, 14000, [0, 90, 180, 270]);
 $cue = [];
 foreach ($lister as [$navn, $entries]) { $steps = []; $entries = array_values($entries); $holdBpm = 0;
   foreach ($entries as $ix => $e) {
@@ -186,6 +198,7 @@ $btn = function (array &$to, string $cap, int $f, int $x, int $y, string $act, s
 // Pause og UV ligger i samme "solo"-gruppe som sætlisterne: de sætter sangens lys på pause (fortsæt med Enter/Play)
 $btn($S, 'Pause-lys (P)', $PAUSE, 10, 465, 'Toggle', '3a2f4f', 'P', 300);
 $btn($S, 'UV-øjeblik (U)', $UV, 320, 465, 'Toggle', '4b1f8a', 'U', 300);
+$btn($S, 'Test bevægelsesområde', $TEST, 630, 465, 'Toggle', '23404f', 'F12', 320);
 $V[] = '<SoloFrame Caption="" ID="'.(++$wid).'">'."\n".$app('Default', 'Default', 'None')."\n".'<WindowState Visible="True" X="0" Y="0" Width="960" Height="550"/>'."\n<AllowChildren>True</AllowChildren>\n<AllowResize>True</AllowResize>\n<ShowHeader>False</ShowHeader>\n<ShowEnableButton>False</ShowEnableButton>\n<Mixing>False</Mixing>\n<Collapsed>False</Collapsed>\n<Disabled>False</Disabled>\n".implode("\n", $S)."\n</SoloFrame>";
 // Lægges oven på sangen
 $y = 380; foreach ([['Strobe – hold (S)', $STROBE, 'Flash', 'c9a400', 'S'], ['Røgpust – hold (R)', $RON, 'Flash', '355f7a', 'R'], ['Blackout (B)', 4294967295, 'Blackout', '000000', 'B'], ['Sluk alt (Esc)', 4294967295, 'StopAll', '8a1f3a', 'Escape']] as [$cap, $f, $act, $bg, $key]) {

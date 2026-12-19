@@ -256,6 +256,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($ok) locked(function () use ($gid) { $J = load('spillejob'); foreach ($J as &$x) if ($x['id'] === $gid) $x['google_bedt'] = date('c'); unset($x); save('spillejob', $J); });
     flash($ok ? 'Mailen er sendt til '.$j['email'].'.' : 'Mailen kunne ikke sendes.', $ok ? 'ok' : 'err'); go('t=admin#google');
   }
+  if ($a === 'lysbox' && is_admin()) {
+    $b = []; foreach (['pv', 'ph', 'to', 'tn'] as $k) $b[$k] = max(0, min(255, (int)($_POST[$k] ?? 0)));
+    locked(function () use ($b) { $L = load('lysopsaetning'); $L['box'] = $b; save('lysopsaetning', $L); });
+    flash('Bevægelsesområdet er gemt – hent lysprogrammet igen på den bærbare (start "REPLIKA lys").'); go('t=admin#lysbox');
+  }
   if ($a === 'adresser' && is_admin()) {
     locked(function () use ($MEDLEMMER) { $U = load('brugere'); foreach ((array)($_POST['adr'] ?? []) as $u => $v) if (isset($MEDLEMMER[$u])) $U[$u]['adresse'] = mb_substr(trim((string)$v), 0, 150); save('brugere', $U); });
     flash('Hjemmeadresserne er gemt.'); go('t=admin#adresser');
@@ -750,6 +755,15 @@ var save=function(){try{sessionStorage.setItem(k,n.scrollLeft)}catch(e){}};n.add
   <p class="row"><a class="btn" href="?ret=foresp">+ Ny forespørgsel</a><a class="btn sec" href="?ret=ny">+ Nyt bekræftet job</a><a class="btn sec" href="?t=admin&opdater=1">Hent kalendere igen</a></p>
   <details class="card" id="adresser"><summary><b>🏠 Hjemmeadresser (til kørsel i Regnskab)</b> <span class="muted small">– kun synlige for admin og den enkelte</span></summary>
     <form method="post"><?= csrf_field() ?><input type="hidden" name="a" value="adresser"><?php foreach ($MEDLEMMER as $u => $m): ?><label><?= h($m['navn']) ?></label><input name="adr[<?= h($u) ?>]" value="<?= h($U[$u]['adresse'] ?? '') ?>"><?php endforeach; ?><p><button class="btn sm">Gem adresser</button></p></form></details>
+  <?php $BX = array_merge(['pv' => 90, 'ph' => 165, 'to' => 60, 'tn' => 120], (array)(load('lysopsaetning')['box'] ?? [])); ?>
+  <details class="card" id="lysbox"><summary><b>🎯 Moving heads – bevægelsesområde</b> <span class="muted small">– opad er fint, men aldrig bagud</span></summary>
+    <p class="muted small">Alle bevægelser og positioner i lysprogrammet holdes inden for disse grænser (DMX-værdier 0–255 på pan og tilt). Beams må gerne lyse opad – helt til lodret – men aldrig bagud mod bandet eller væggen. Find grænserne ved øvning: tryk "Test bevægelsesområde" i QLC+, ret tallene her, gem og start "REPLIKA lys" igen, til hjørnerne rammer rigtigt. Tilt-værdierne må gerne vende "omvendt", hvis lamperne hænger.</p>
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="a" value="lysbox"><div class="grid3">
+      <div><label>Pan – yderst til venstre (ud mod salen)</label><input type="number" min="0" max="255" name="pv" value="<?= (int)$BX['pv'] ?>"></div>
+      <div><label>Pan – yderst til højre (ud mod salen)</label><input type="number" min="0" max="255" name="ph" value="<?= (int)$BX['ph'] ?>"></div>
+      <div><label>Tilt – lige op (lodret, aldrig bagud)</label><input type="number" min="0" max="255" name="to" value="<?= (int)$BX['to'] ?>"></div>
+      <div><label>Tilt – lavest (ud over publikum)</label><input type="number" min="0" max="255" name="tn" value="<?= (int)$BX['tn'] ?>"></div></div>
+      <p><button class="btn sm">Gem område</button></p></form></details>
   <?php $IN = indst(); $gurl = $IN['google_review_url'] ?? ''; ?>
   <div class="card" id="google"><b>⭐ Google-anmeldelser</b>
     <p class="muted small">Anmeldelser på Google får REPLIKA til at ligge højere, når folk søger efter et band. Indsæt linket fra jeres Google-virksomhedsprofil (<i>"Bed om anmeldelser" → Kopiér link</i>).</p>
