@@ -248,6 +248,12 @@ function lp_sang(array $s, string $path, int $bpmFra = 0): array {   // $bpmFra:
       $vals[] = [$fx, lp_side(null, lp_head($scN), (int)$SIDE['sf'], $sd)]; }
     $rc = lp_head($c); $vals[] = [LP_RAGE[0], [1 => 255, 2 => $rc[0], 3 => $rc[1], 4 => $rc[2]]];
     $looks[] = lp_scene($titel.' – farve '.($n + 1).($p > 0 ? 'b' : ''), $path.'/Farver', $vals, $t === 'Fuld' ? 0 : 1500); }
+  if ($t !== 'Fast') {   // variation i styrke: ét "dyk" pr. runde – festsange: heads slukker et øjeblik og barerne går næsten ned; rolige sange: lyset ånder ud
+    $vals = [];
+    foreach (LP_BARS as $bi => [$fx]) $vals[] = [$fx, lp_barS(array_fill(0, 6, $cols[$bi % count($cols)]), (int)round($master * ($t === 'Fuld' ? 0.15 : 0.35)))];
+    foreach (LP_HEADS as $hi => [$fx]) $vals[] = [$fx, lp_hv($t === 'Fuld' ? 0 : 60, lp_head($cols[0]))];
+    foreach (LP_SIDES as $si => [$fx, , , $sd]) $vals[] = [$fx, lp_side(null, lp_head($cols[($si + 1) % count($cols)]), (int)round((int)$SIDE['sf'] * 0.4), $sd)];
+    $looks[] = lp_scene($titel.' – dyk', $path.'/Farver', $vals, $t === 'Fuld' ? 0 : 1500); }
   $bpm = $bpmFra ?: lp_bpm($s);
   if ($t === 'Fuld') { $look = lp_chaser($titel.' – lys (Fuld)', $path, $looks, 300, (int)round(4 * 60000 / $bpm)); $fuld[] = $look; }   // ét skift pr. takt – ser rigtigt ud, selvom tempoet varierer
   elseif ($t === 'Blød') $look = lp_chaser($titel.' – lys (Blød)', $path, $looks, 2500, 5000);
