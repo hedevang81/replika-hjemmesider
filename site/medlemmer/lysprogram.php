@@ -125,7 +125,7 @@ function lp_efx(string $name, string $algo, float $fw, float $fh, float $fy = 0.
   global $X, $fid, $q, $BOX; $i = $fid++;
   $fy = max($fh / 2, min(1 - $fh / 2, $fy));   // hold hele figuren inde i området
   // Bevægelser må gå fra helt op mod loftet til lige ned (udvidet ift. det kalibrerede område for faste positioner)
-  $vo = (int)($BOX['vo'] ?? ($BOX['to'] - 37)); $vn = (int)($BOX['vn'] ?? ($BOX['tn'] + 40));
+  $vo = (int)($BOX['vo'] ?? $BOX['to']); $vn = (int)($BOX['vn'] ?? $BOX['tn']);
   $w = (int)floor(abs($BOX['ph'] - $BOX['pv']) / 2 * $fw); $h = (int)floor(abs($vn - $vo) / 2 * $fh);
   $xoff = lp_x(0.5); $yoff = (int)round($vo + $fy * ($vn - $vo));
   $s = ' <Function ID="'.$i.'" Type="EFX" Name="'.$q($name).'" Path="Moving heads">'."\n";
