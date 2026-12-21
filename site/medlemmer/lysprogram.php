@@ -22,7 +22,8 @@ const LP_HEADS = [[4, 'Moving head venstre yderst (nr. 4 fra højre)', 43], [5, 
 const LP_RAGE = [8, 'Røgmaskine Rage 1000LED', 243];   // 6 kanaler: røg, master, R, G, B, strobe
 const LP_SIDES = [[9, 'Sidelys venstre (CLMPAR3)', 78, 'V'], [10, 'Sidelys højre (CLMPAR3)', 57, 'H']];   // Cameo CLMPAR3, 21 kanaler (4 spots × RGBW)
 // Kanaler pr. lampe
-function lp_bar(array $c6, int $lvl): array { global $SIDE; $lvl = (int)round($lvl * max(10, min(100, (int)($SIDE['bar'] ?? 30))) / 100); $v = []; for ($sec = 0; $sec < 6; $sec++) foreach ($c6 as $k => $x) $v[$sec * 6 + $k] = (int)round($x * $lvl / 255); return $v; }   // samme farve i alle 6 sektioner
+function lp_uhvid(array $c): array { $w = (int)($c[3] ?? 0); if ($w > 0 && $c[0] + $c[1] + $c[2] === 0) { $c[0] = $c[1] = $c[2] = (int)round($w * 0.6); } $c[3] = 0; return $c; }   // LED-barerne bruger ikke den hvide LED (for skarp) – rent hvidt blandes af RGB
+function lp_bar(array $c6, int $lvl, bool $hvid = false): array { global $SIDE; if (!$hvid) $c6 = lp_uhvid($c6); $lvl = (int)round($lvl * max(10, min(100, (int)($SIDE['bar'] ?? 30))) / 100); $v = []; for ($sec = 0; $sec < 6; $sec++) foreach ($c6 as $k => $x) $v[$sec * 6 + $k] = (int)round($x * $lvl / 255); return $v; }   // samme farve i alle 6 sektioner
 function lp_hv(int $dim, array $rgbw): array { return [5 => $dim, 6 => $rgbw[0], 7 => $rgbw[1], 8 => $rgbw[2], 9 => $rgbw[3]]; }   // MH-100: 5 dimmer, 6–9 RGBW
 function lp_side(?int $forPct, ?array $bagRgbw, int $bagPct = 0, string $side = 'V'): array {   // forreste 2 spots: varmt hvidt på sangerne – bagerste 2: farve
   global $SIDE; $v = [0 => 0, 1 => 255, 2 => 0, 19 => 0, 20 => 0];
@@ -161,7 +162,7 @@ $m75 = (int)round(0.75 * 255 * $niveau / 100);
 $alleBar = fn(array $v) => array_map(fn($b) => [$b[0], $v], LP_BARS);
 $UV = lp_scene('UV-øjeblik', 'Effekter', array_merge($alleBar(lp_bar([0, 0, 0, 0, 0, 255], $m75)), array_map(fn($h) => [$h[0], lp_hv(0, [0, 0, 0, 0])], LP_HEADS), array_map(fn($sd) => [$sd[0], [1 => 0]], LP_SIDES)));
 // Strobe (hold S): moving heads strober med deres egen kanal; LED-barerne (ingen strobe-kanal i 36-kanals tilstand) giver et hvidt blitz-hit
-$STROBE = lp_scene('Strobe', 'Effekter', array_merge($alleBar(lp_bar([0, 0, 0, 255, 0, 0], $m75)), array_map(fn($h) => [$h[0], lp_hv(255, [0, 0, 0, 255]) + [12 => 120]], LP_HEADS)));
+$STROBE = lp_scene('Strobe', 'Effekter', array_merge($alleBar(lp_bar([0, 0, 0, 255, 0, 0], $m75, true)), array_map(fn($h) => [$h[0], lp_hv(255, [0, 0, 0, 255]) + [12 => 120]], LP_HEADS)));
 // Pauselys: alt dæmpet til ca. 28 %, roligt – vælges pr. job (standard blå) og kan skiftes i QLC+
 $PT = ['Blå' => ['blå', 'dyb blå'], 'Varm' => ['rav', 'varm gul'], 'REPLIKA' => ['lilla', 'gul']];
 $PAUSER = [];
@@ -179,7 +180,7 @@ $PAUSE = $lpPause($pauseFarve, '');
 $regn = ['rød', 'orange', 'gul', 'grøn', 'turkis', 'cyan', 'blå', 'lilla', 'magenta', 'pink'];
 $demoSteps = [];
 foreach ($regn as $i => $_) { $vals = [];
-  foreach (LP_BARS as $bi => [$fx]) { $v = []; for ($sec = 0; $sec < 6; $sec++) { $c = LP_C[$regn[($i + $sec + $bi * 2) % count($regn)]]; foreach ($c as $k => $x) $v[$sec * 6 + $k] = (int)round($x * $m75 / 255 * (int)$SIDE['bar'] / 100); } $vals[] = [$fx, $v]; }
+  foreach (LP_BARS as $bi => [$fx]) { $v = []; for ($sec = 0; $sec < 6; $sec++) { $c = lp_uhvid(LP_C[$regn[($i + $sec + $bi * 2) % count($regn)]]); foreach ($c as $k => $x) $v[$sec * 6 + $k] = (int)round($x * $m75 / 255 * (int)$SIDE['bar'] / 100); } $vals[] = [$fx, $v]; }
   foreach (LP_HEADS as $hi => [$fx]) $vals[] = [$fx, lp_hv(255, lp_head($regn[($i + $hi * 3) % count($regn)]))];
   foreach (LP_SIDES as $si => [$fx, , , $sd]) $vals[] = [$fx, lp_side(null, lp_head($regn[($i + 5 + $si * 2) % count($regn)]), (int)$SIDE['sf'], $sd)];
   $demoSteps[] = [lp_scene('Demo – regnbue '.($i + 1), 'Demo', $vals, 250), 0]; }
