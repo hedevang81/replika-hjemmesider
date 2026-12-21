@@ -12,7 +12,7 @@ if (!hash_equals($_SESSION['csrf'], (string)($_SERVER['HTTP_X_CSRF'] ?? ''))) { 
 $in = json_decode((string)file_get_contents('php://input'), true) ?: [];
 if (!empty($in['sub']['endpoint']) && !empty($in['sub']['keys']['p256dh']) && !empty($in['sub']['keys']['auth']) && preg_match('#^https://#', $in['sub']['endpoint'])) {
   $s = ['endpoint' => (string)$in['sub']['endpoint'], 'keys' => ['p256dh' => (string)$in['sub']['keys']['p256dh'], 'auth' => (string)$in['sub']['keys']['auth']], 'enhed' => mb_substr((string)($in['enhed'] ?? ''), 0, 80), 't' => date('c')];
-  locked(function () use ($me, $s) { $A = load('push'); $L = array_values(array_filter($A[$me] ?? [], fn($x) => $x['endpoint'] !== $s['endpoint'])); $L[] = $s; $A[$me] = array_slice($L, -5); save('push', $A); });
+  locked(function () use ($me, $s) { $A = load('push'); $L = array_values(array_filter($A[$me] ?? [], fn($x) => $x['endpoint'] !== $s['endpoint'] && ($s['enhed'] === '' || ($x['enhed'] ?? '') !== $s['enhed']))); $L[] = $s; $A[$me] = array_slice($L, -5); save('push', $A); });
   if (!empty($in['stille'])) { echo '{"ok":true}'; exit; }   // genregistrering ved sidevisning – ingen testbesked
   echo json_encode(['ok' => true, 'sendt' => rpm_push($me, '🎸 Push-beskeder er slået til', 'Du får nu besked her, når der kommer forespørgsler.', $SITE_URL.'/medlemmer/?t=kom')]); exit;
 }
