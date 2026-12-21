@@ -175,6 +175,18 @@ $lpPause = function (string $pn, string $suf) use ($PT, $MOV) { $pc = $PT[$pn]; 
 foreach (array_keys($PT) as $pn) $PAUSER[$pn] = $lpPause($pn, ' (knap)');
 $PAUSE = $lpPause($pauseFarve, '');
 
+/* ---------- Demo-lysshow: alle farver, regnbue der løber hen over LED-barerne, skiftende bevægelser ---------- */
+$regn = ['rød', 'orange', 'gul', 'grøn', 'turkis', 'cyan', 'blå', 'lilla', 'magenta', 'pink'];
+$demoSteps = [];
+foreach ($regn as $i => $_) { $vals = [];
+  foreach (LP_BARS as $bi => [$fx]) { $v = []; for ($sec = 0; $sec < 6; $sec++) { $c = LP_C[$regn[($i + $sec + $bi * 2) % count($regn)]]; foreach ($c as $k => $x) $v[$sec * 6 + $k] = (int)round($x * $m75 / 255); } $vals[] = [$fx, $v]; }
+  foreach (LP_HEADS as $hi => [$fx]) $vals[] = [$fx, lp_hv(255, lp_head($regn[($i + $hi * 3) % count($regn)]))];
+  foreach (LP_SIDES as $si => [$fx, , , $sd]) $vals[] = [$fx, lp_side(null, lp_head($regn[($i + 5 + $si * 2) % count($regn)]), (int)$SIDE['sf'], $sd)];
+  $demoSteps[] = [lp_scene('Demo – regnbue '.($i + 1), 'Demo', $vals, 250), 0]; }
+$demoFarver = lp_chaser('Demo – regnbue', 'Demo', $demoSteps, 250, 600);
+$demoBev = lp_chaser('Demo – bevægelser', 'Demo', array_map(fn($m) => [$MOV[$m], 8000], ['Vifte', 'Kryds', 'Cirkel', 'Bølger', 'Sweep', 'Søgelys']), 0, 8000, true);
+$DEMO = lp_coll('Demo – lysshow i alle farver', 'Demo', [$GRUND, $demoFarver, $demoBev]);
+
 /* ---------- Sange ---------- */
 $lavet = [];
 function lp_bpm(array $s): int { $b = (int)preg_replace('/\D.*$/', '', trim((string)($s['tempo'] ?? ''))); return ($b < 50 || $b > 220) ? 120 : $b; }
@@ -240,7 +252,8 @@ $btn = function (array &$to, string $cap, int $f, int $x, int $y, string $act, s
 $px = 10; foreach (['Blå' => ['1c3f8a', 'P'], 'Varm' => ['8a5a12', 'O'], 'REPLIKA' => ['5a2a8a', 'I']] as $pn => [$pbg, $pk]) { $btn($S, 'Pause – '.$pn.' ('.$pk.')'.($pn === $pauseFarve ? ' ★' : ''), $PAUSER[$pn], $px, 465, 'Toggle', $pbg, $pk, 180); $px += 186; }
 $btn($S, 'UV-øjeblik (U)', $UV, 568, 465, 'Toggle', '4b1f8a', 'U', 180);
 $btn($S, 'Test område', $TEST, 754, 465, 'Toggle', '23404f', 'F12', 196);
-$V[] = '<SoloFrame Caption="" ID="'.(++$wid).'">'."\n".$app('Default', 'Default', 'None')."\n".'<WindowState Visible="True" X="0" Y="0" Width="960" Height="550"/>'."\n<AllowChildren>True</AllowChildren>\n<AllowResize>True</AllowResize>\n<ShowHeader>False</ShowHeader>\n<ShowEnableButton>False</ShowEnableButton>\n<Mixing>False</Mixing>\n<Collapsed>False</Collapsed>\n<Disabled>False</Disabled>\n".implode("\n", $S)."\n</SoloFrame>";
+$btn($S, '🌈 Lysshow – alle farver (D)', $DEMO, 10, 545, 'Toggle', '1f6f4a', 'D', 940, 60);
+$V[] = '<SoloFrame Caption="" ID="'.(++$wid).'">'."\n".$app('Default', 'Default', 'None')."\n".'<WindowState Visible="True" X="0" Y="0" Width="960" Height="615"/>'."\n<AllowChildren>True</AllowChildren>\n<AllowResize>True</AllowResize>\n<ShowHeader>False</ShowHeader>\n<ShowEnableButton>False</ShowEnableButton>\n<Mixing>False</Mixing>\n<Collapsed>False</Collapsed>\n<Disabled>False</Disabled>\n".implode("\n", $S)."\n</SoloFrame>";
 // Lægges oven på sangen
 $y = 380; foreach ([['Strobe – hold (S)', $STROBE, 'Flash', 'c9a400', 'S'], ['Blackout (B)', 4294967295, 'Blackout', '000000', 'B'], ['Sluk alt (Esc)', 4294967295, 'StopAll', '8a1f3a', 'Escape']] as [$cap, $f, $act, $bg, $key]) {
   $btn($V, $cap, (int)$f, 970, $y, $act, $bg, $key, 200, 40); $y += 44; }
@@ -267,7 +280,7 @@ $fix .= "  <Fixture>\n   <Manufacturer>Generic</Manufacturer>\n   <Model>Generic
 foreach ([['LED-barer', LP_BARS], ['Moving heads', LP_HEADS]] as $gi => [$gn, $gl]) $fix .= '  <FixtureGroup ID="'.$gi.'">'."\n   <Name>$gn</Name>\n".'   <Size X="4" Y="1"/>'."\n".implode('', array_map(fn($f, $n) => '   <Head X="'.$n.'" Y="0" Fixture="'.$f[0].'">0</Head>'."\n", $gl, array_keys($gl)))."  </FixtureGroup>\n";
 $titel = $job ? job_title($job).' '.dk((string)$job['dato'], false) : 'Standard';
 $xml = '<?xml version="1.0" encoding="UTF-8"?>'."\n<!DOCTYPE Workspace>\n".'<Workspace xmlns="http://www.qlcplus.org/Workspace" CurrentWindow="VirtualConsole">'."\n <Creator>\n  <Name>Q Light Controller Plus</Name>\n  <Version>4.14.4</Version>\n  <Author>".$q('REPLIKA Backstage · '.$titel.' · LED-barer '.$niveau.' % · '.LP_RUM[$roegRum][0].' · pause '.$pauseFarve.' · '.date('d-m-Y H:i'))."</Author>\n </Creator>\n <Engine".($auto && $grund ? ' Autostart="'.$RNIV[$grund].'"' : '').">\n  <InputOutputMap>\n".'   <BeatGenerator BeatType="Disabled" BPM="0"/>'."\n".'   <Universe Name="Universe 1" ID="0">'."\n".'    <Output Plugin="DMX USB" UID="DMX USB PRO - DMX Output 1 - (S/N: EN286107)" Line="0"/>'."\n   </Universe>\n  </InputOutputMap>\n".$fix
-  .implode("\n", array_map(fn($b) => preg_replace('/^/m', '  ', $b), $X))."\n </Engine>\n <VirtualConsole>\n  <Frame Caption=\"\">\n".$app()."\n<AllowChildren>True</AllowChildren>\n<AllowResize>True</AllowResize>\n".implode("\n", $V)."\n  </Frame>\n  <Properties>\n".'   <Size Width="1300" Height="580"/>'."\n".'   <GrandMaster Visible="1" ChannelMode="Intensity" ValueMode="Reduce" SliderMode="Normal"/>'."\n  </Properties>\n </VirtualConsole>\n <SimpleDesk>\n  <Engine/>\n </SimpleDesk>\n</Workspace>\n";
+  .implode("\n", array_map(fn($b) => preg_replace('/^/m', '  ', $b), $X))."\n </Engine>\n <VirtualConsole>\n  <Frame Caption=\"\">\n".$app()."\n<AllowChildren>True</AllowChildren>\n<AllowResize>True</AllowResize>\n".implode("\n", $V)."\n  </Frame>\n  <Properties>\n".'   <Size Width="1300" Height="630"/>'."\n".'   <GrandMaster Visible="1" ChannelMode="Intensity" ValueMode="Reduce" SliderMode="Normal"/>'."\n  </Properties>\n </VirtualConsole>\n <SimpleDesk>\n  <Engine/>\n </SimpleDesk>\n</Workspace>\n";
 header('Content-Type: application/xml; charset=utf-8');
 header('Content-Disposition: attachment; filename="REPLIKA lys - aktuelt.qxw"');
 echo $xml;
