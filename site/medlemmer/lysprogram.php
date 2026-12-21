@@ -270,7 +270,14 @@ function lp_sang(array $s, string $path, int $bpmFra = 0): array {   // $bpmFra:
   if (($forrige['mv'] ?? '') === $mv) foreach ($alt as $a) if ($a !== $mv && isset($MOV[$a])) { $mv = $a; break; }   // aldrig samme bevægelse to sange i træk
   $forrige['mv'] = $mv;
   $efx = $t === 'Fuld' ? lp_efx_tempo($mv, $bpm) : null;   // upbeat: bevægelsen følger tempoet (én runde pr. takt)
-  $parts = [$GRUND, $look, $efx ?? ($MOV[$mv] ?? $MOV['Rolig'])]; if (isset($REKS[$l['r']])) $parts[] = $REKS[$l['r']];
+  $hoved = $efx ?? ($MOV[$mv] ?? $MOV['Rolig']);
+  if (in_array($mv, ['Spot', 'Publikum', 'Søjler'], true)) $bev = $hoved;   // faste positioner står stille med vilje
+  else {   // liv i lyset: hovedbevægelsen skifter undervejs med en op/ned-bevægelse (loft ↔ gulv)
+    $takt = (int)round(4 * 60000 / max(60, $bpm));
+    if ($t === 'Fuld') { $op = $mv === 'Nik' ? 'Cirkel' : 'Nik'; $opF = lp_efx_tempo($op, $bpm) ?? $MOV[$op];
+      $bev = lp_chaser($titel.' – bevægelser', $path, [[$hoved, 8 * $takt], [$opF, 4 * $takt], [$hoved, 8 * $takt], [$MOV['Bølger'], 4 * $takt]], 0, 1000, true); }
+    else $bev = lp_chaser($titel.' – bevægelser', $path, [[$hoved, 20000], [$MOV['Bølger'], 12000]], 0, 1000, true); }
+  $parts = [$GRUND, $look, $bev]; if (isset($REKS[$l['r']])) $parts[] = $REKS[$l['r']];
   $note = $l['p'].' · '.$t.(isset($REKS[$l['r']]) ? ' · 💨 ekstra røg ('.mb_strtolower((string)$l['r']).')' : (($roegMaks && in_array($l['r'], ['Middel', 'Meget'], true)) ? ' · 💨 røg: '.mb_strtolower((string)$l['r']).' (i hånden)' : '')).($l['x'] ? ' – '.$l['x'] : '');
   return $lavet[$k] = [lp_coll($titel, $path, $parts), $note];
 }
