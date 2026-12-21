@@ -265,7 +265,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     flash('Røg-niveauerne er gemt – hent lysprogrammet igen på den bærbare (start "REPLIKA lys").'); go('t=admin#roegniv');
   }
   if ($a === 'sidelys' && is_admin()) {
-    $sd = ['parV' => ($_POST['parV'] ?? '') === '12' ? '12' : '34', 'parH' => ($_POST['parH'] ?? '') === '34' ? '34' : '12', 'bar' => max(10, min(100, (int)($_POST['bar'] ?? 10))), 'sv' => max(0, min(100, (int)($_POST['sv'] ?? 32))), 'sf' => max(0, min(100, (int)($_POST['sf'] ?? 55)))];
+    $sd = ['parV' => ($_POST['parV'] ?? '') === '12' ? '12' : '34', 'parH' => ($_POST['parH'] ?? '') === '34' ? '34' : '12', 'bar' => max(1, min(100, (int)($_POST['bar'] ?? 5))), 'sv' => max(0, min(100, (int)($_POST['sv'] ?? 32))), 'sf' => max(0, min(100, (int)($_POST['sf'] ?? 55)))];
     locked(function () use ($sd) { $L = load('lysopsaetning'); $L['side'] = $sd; save('lysopsaetning', $L); });
     flash('Sidelyset er gemt – hent lysprogrammet igen på den bærbare (start "REPLIKA lys").'); go('t=admin#sidelys');
   }
@@ -778,7 +778,7 @@ var save=function(){try{sessionStorage.setItem(k,n.scrollLeft)}catch(e){}};n.add
     <?php foreach (array_slice($PL, 0, 40) as $x): ?><tr><td><?= h(date('j/n H:i', strtotime($x['t']))) ?></td><td><?= h(fornavn($x['u'])) ?></td><td><?= h($x['titel']) ?></td><td><?= h(implode(' · ', array_map('push_kode_tekst', (array)$x['svar']))) ?></td></tr><?php endforeach; ?>
     </table></div><?php else: ?><p class="muted small">Ingen push sendt, siden loggen blev slået til (21/12 2026).</p><?php endif; ?>
     <p class="muted small">"leveret" betyder, at Apple/Google har modtaget beskeden. Kommer den alligevel ikke frem, så tjek Fokus/notifikationer for Backstage i telefonens indstillinger. Påmindelser sendes som mail til dem, hvor push ikke blev leveret.</p></details>
-  <?php $SDL = array_merge(['parV' => '34', 'parH' => '12', 'sv' => 32, 'sf' => 55, 'bar' => 10], (array)(load('lysopsaetning')['side'] ?? [])); ?>
+  <?php $SDL = array_merge(['parV' => '34', 'parH' => '12', 'sv' => 32, 'sf' => 55, 'bar' => 5], (array)(load('lysopsaetning')['side'] ?? [])); ?>
   <details class="card" id="sidelys"><summary><b>💡 Sidelys og LED-barer</b> <span class="muted small">– varmt lys på Christina og Kim, styrke på barerne</span></summary>
     <p class="muted small">Sidelyset står på linje med sceneforkanten, og barerne er vendt, så de 4 spots sidder forfra og bagud. De 2 forreste spots giver altid varmt hvidt på sangerne (på kryds), de 2 bagerste kører sangens farver. Hvis det er de bagerste spots, der lyser hvidt på en af siderne, så skift den sides "hvide spots" og hent lysprogrammet igen. Adresser: venstre 78, højre 57 (21 kanaler).</p>
     <form method="post"><?= csrf_field() ?><input type="hidden" name="a" value="sidelys"><div class="grid3">
@@ -786,7 +786,7 @@ var save=function(){try{sessionStorage.setItem(k,n.scrollLeft)}catch(e){}};n.add
       <div><label>Højre sidelys – hvide spots</label><select name="parH"><option value="12"<?= $SDL['parH'] === '12' ? ' selected' : '' ?>>Spot 1 og 2</option><option value="34"<?= $SDL['parH'] === '34' ? ' selected' : '' ?>>Spot 3 og 4</option></select></div>
       <div><label>Varmt hvidt på sangerne (%)</label><input type="number" min="0" max="100" name="sv" value="<?= (int)$SDL['sv'] ?>"></div>
       <div><label>Farver på de bagerste spots (%)</label><input type="number" min="0" max="100" name="sf" value="<?= (int)$SDL['sf'] ?>"></div>
-      <div><label>LED-barer – samlet styrke (%)</label><input type="number" min="10" max="100" name="bar" value="<?= (int)$SDL['bar'] ?>"></div></div>
+      <div><label>LED-barer – samlet styrke (%)</label><input type="number" min="1" max="100" name="bar" value="<?= (int)$SDL['bar'] ?>"></div></div>
       <p><button class="btn sm">Gem sidelys</button></p></form></details>
   <details class="card" id="lysbox"><summary><b>🎯 Moving heads – bevægelsesområde</b> <span class="muted small">– opad er fint, men aldrig bagud</span></summary>
     <p class="muted small">Alle bevægelser og positioner i lysprogrammet holdes inden for disse grænser (DMX-værdier 0–255 på pan og tilt). Beams må gerne lyse opad – helt til lodret – men aldrig bagud mod bandet eller væggen. Find grænserne ved øvning: tryk "Test bevægelsesområde" i QLC+, ret tallene her, gem og start "REPLIKA lys" igen, til hjørnerne rammer rigtigt. Vores 4 MH-100 hænger med hovedet nedad på bagbroen med displayet mod publikum – derfor kan tilt (og evt. pan) være spejlvendt: står "lige op" og "lavest" omvendt, så byt tallene, så hjørnerne rammer rigtigt.</p>
