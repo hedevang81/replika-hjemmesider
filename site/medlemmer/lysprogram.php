@@ -173,7 +173,7 @@ $lpPause = function (string $pn, string $suf) use ($PT, $MOV) { $pc = $PT[$pn]; 
   foreach (LP_HEADS as $hi => [$fx]) { $hc = lp_head($pc[($hi + 1) % 2]); $vals[] = [$fx, [4 => 30, 12 => 0] + lp_hv($pd, $hc)]; }
   foreach (LP_SIDES as $si => [$fx, , , $sd]) $vals[] = [$fx, lp_side(0, lp_head($pc[$si % 2]), 28, $sd)];
   $rc = lp_head($pc[0]); $vals[] = [LP_RAGE[0], [1 => $pd, 2 => $rc[0], 3 => $rc[1], 4 => $rc[2], 5 => 0]];
-  return lp_coll('Pauselys – '.$pn.$suf, 'Effekter', [lp_scene('Pauselys '.$pn.' (28 %)'.$suf, 'Effekter', $vals, 3000), $MOV['Rolig']]); };
+  return lp_coll('Pauselys – '.$pn.$suf, 'Effekter', [lp_scene('Pauselys '.$pn.' (28 %)'.$suf, 'Effekter', $vals, 3000), $MOV['Søjler']]); };   // pause: heads står stille højt ude i salen
 // Knapperne og sætlisten har hver deres kopi – ellers stopper QLC+'s solo-gruppe sætlisten, når pausen starter fra den
 foreach (array_keys($PT) as $pn) $PAUSER[$pn] = $lpPause($pn, ' (knap)');
 $PAUSE = $lpPause($pauseFarve, '');
