@@ -121,11 +121,11 @@ function lp_coll(string $name, string $path, array $fs): int {
 $BOX = array_merge(['pv' => 209, 'ph' => 162, 'to' => 182, 'tn' => 195], array_map('intval', (array)(load('lysopsaetning')['box'] ?? [])));
 function lp_x(float $f): int { global $BOX; return (int)round($BOX['pv'] + max(0, min(1, $f)) * ($BOX['ph'] - $BOX['pv'])); }   // 0 = venstre, 1 = højre
 function lp_y(float $f): int { global $BOX; return (int)round($BOX['to'] + max(0, min(1, $f)) * ($BOX['tn'] - $BOX['to'])); }   // 0 = øverst, 1 = nederst
-function lp_efx(string $name, string $algo, float $fw, float $fh, float $fy = 0.5, int $dur = 4000, array $offs = [0, 0, 0, 0], array $dirs = ['Forward', 'Forward', 'Forward', 'Forward']): int {
+function lp_efx(string $name, string $algo, float $fw, float $fh, float $fy = 0.5, int $dur = 4000, array $offs = [0, 0, 0, 0], array $dirs = ['Forward', 'Forward', 'Forward', 'Forward'], ?array $zone = null): int {
   global $X, $fid, $q, $BOX; $i = $fid++;
   $fy = max($fh / 2, min(1 - $fh / 2, $fy));   // hold hele figuren inde i området
   // Bevægelser må gå fra helt op mod loftet til lige ned (udvidet ift. det kalibrerede område for faste positioner)
-  $vo = (int)($BOX['vo'] ?? $BOX['to']); $vn = (int)($BOX['vn'] ?? $BOX['tn']);
+  [$vo, $vn] = $zone ?? [(int)($BOX['vo'] ?? $BOX['to']), (int)($BOX['vn'] ?? ($BOX['tn'] + 30))];   // må gerne skyde lidt længere ned (scenen) end de faste positioner
   $w = (int)floor(abs($BOX['ph'] - $BOX['pv']) / 2 * $fw); $h = (int)floor(abs($vn - $vo) / 2 * $fh);
   $xoff = lp_x(0.5); $yoff = (int)round($vo + $fy * ($vn - $vo));
   $s = ' <Function ID="'.$i.'" Type="EFX" Name="'.$q($name).'" Path="Moving heads">'."\n";
@@ -149,6 +149,18 @@ $EFXDEF = [
 ];
 $efxNavn = ['Søgelys' => 'Søgelys (salen)', 'Rolig' => 'Rolig bevægelse'];
 $MOV = []; foreach ($EFXDEF as $n => $d) $MOV[$n] = lp_efx($efxNavn[$n] ?? $n, $d[0], $d[1], $d[2], $d[3], $d[4], $d[5], $d[6] ?? ['Forward', 'Forward', 'Forward', 'Forward']);
+// Loftzonen: beams oppe i loftet over publikum. Skift mellem gulv og loft sker med slukkede heads ("move in black")
+$LOFT = (isset($BOX['la'], $BOX['lb']) && $BOX['la'] > 0 && $BOX['lb'] > 0) ? [min($BOX['la'], $BOX['lb']), max($BOX['la'], $BOX['lb'])] : null;
+$LOFTEFX = []; $SORT = [];
+if ($LOFT) {
+  $LOFTEFX = ['Loft – vifte' => lp_efx('Loft – vifte', 'Line', 1.0, 1.0, 0.5, 4000, [0, 60, 120, 180], ['Forward', 'Forward', 'Forward', 'Forward'], $LOFT),
+              'Loft – cirkel' => lp_efx('Loft – cirkel', 'Circle', 0.8, 1.0, 0.5, 4000, [0, 90, 180, 270], ['Forward', 'Forward', 'Forward', 'Forward'], $LOFT),
+              'Loft – kryds' => lp_efx('Loft – kryds', 'Line', 0.9, 1.0, 0.5, 4000, [0, 0, 0, 0], ['Forward', 'Backward', 'Forward', 'Backward'], $LOFT)];
+  $mid = (int)round(($LOFT[0] + $LOFT[1]) / 2); $gmid = lp_y(0.5);
+  $SORT['op'] = lp_scene('Slukket på vej op i loftet', 'Moving heads', array_map(fn($h) => [$h[0], [0 => lp_x(0.5), 2 => $mid, 5 => 0]], LP_HEADS));
+  $SORT['ned'] = lp_scene('Slukket på vej ned', 'Moving heads', array_map(fn($h) => [$h[0], [0 => lp_x(0.5), 2 => $gmid, 5 => 0]], LP_HEADS));
+  $SORT['taend'] = lp_scene('Heads tændes igen', 'Moving heads', array_map(fn($h) => [$h[0], [5 => 255]], LP_HEADS), 300);
+}
 $efxHurtig = [];   // hurtigere udgave i takt til upbeat-sange (cache pr. bevægelse og tempo)
 function lp_efx_tempo(string $mv, int $bpm): ?int { global $EFXDEF, $efxHurtig, $MOV;
   if (!isset($EFXDEF[$mv]) || $bpm < 112 || in_array($mv, ['Rolig', 'Søgelys', 'Bølger'], true)) return null;
@@ -224,6 +236,7 @@ function lp_sang(array $s, string $path, int $bpmFra = 0): array {   // $bpmFra:
   $hdim = 255;   // moving heads kører altid fuld styrke – kun LED-barerne dæmpes
   $looks = [];
   // Variation mellem sangene: hver sang får sit eget mønster på barer, heads og bagerste sidespots (fast pr. titel)
+  global $LOFT; $loftK = $LOFT && $t === 'Fuld' && $l['m'] !== 'Spot';   // loftzone: dimmeren styres af bevægelserne (slukket under skift)
   $hs = abs(crc32($titel)); $bpmS = $bpmFra ?: lp_bpm($s);
   if ($t === 'Fuld') { $barStil = [1, 3, 4][$hs % 3]; $headStil = 1 + $hs % 2; $sideStil = 1 + intdiv($hs, 3) % 2; }      // festsange: striber/halve/prikker, heads i flere farver
   elseif ($t === 'Fast') { $barStil = [2, 1][$hs % 2]; $headStil = $hs % 2 ? 2 : 0; $sideStil = 1; }                        // faste looks: rolige mønstre
@@ -244,7 +257,7 @@ function lp_sang(array $s, string $path, int $bpmFra = 0): array {   // $bpmFra:
       $vals[] = [$fx, lp_barS($sek, $bl)]; }
     foreach (LP_HEADS as $hi => [$fx]) {
       $hcN = $headStil === 0 ? $cf($n + 1) : ($headStil === 1 ? $cf($n + $hi + 1) : (($hi === 0 || $hi === 3) ? $cf($n) : $cf($n + 1)));
-      $hd = ($l['m'] === 'Spot' && $hi !== 1) ? 0 : (($p < 0 || $hi % 2 === $p) ? $hdim : 70); $vals[] = [$fx, lp_hv($hd, lp_head($hcN))]; }
+      $hd = ($l['m'] === 'Spot' && $hi !== 1) ? 0 : (($p < 0 || $hi % 2 === $p) ? $hdim : 70); $hv = lp_hv($hd, lp_head($hcN)); if ($loftK) unset($hv[5]); $vals[] = [$fx, $hv]; }
     foreach (LP_SIDES as $si => [$fx, , , $sd]) {
       $scN = $sideStil === 0 ? $cf($n + $si + $pp) : ($sideStil === 1 ? $cf($n + 1) : $cf($n + $si + 1 + $pp));
       $vals[] = [$fx, lp_side(null, lp_head($scN), (int)$SIDE['sf'], $sd)]; }
@@ -253,7 +266,7 @@ function lp_sang(array $s, string $path, int $bpmFra = 0): array {   // $bpmFra:
   if ($t !== 'Fast') {   // variation i styrke: ét "dyk" pr. runde – festsange: heads slukker et øjeblik og barerne går næsten ned; rolige sange: lyset ånder ud
     $vals = [];
     foreach (LP_BARS as $bi => [$fx]) $vals[] = [$fx, lp_barS(array_fill(0, 6, $cols[$bi % count($cols)]), (int)round($master * ($t === 'Fuld' ? 0.15 : 0.35)))];
-    foreach (LP_HEADS as $hi => [$fx]) $vals[] = [$fx, lp_hv($t === 'Fuld' ? 0 : 60, lp_head($cols[0]))];
+    if (!$loftK) foreach (LP_HEADS as $hi => [$fx]) $vals[] = [$fx, lp_hv($t === 'Fuld' ? 0 : 60, lp_head($cols[0]))];
     foreach (LP_SIDES as $si => [$fx, , , $sd]) $vals[] = [$fx, lp_side(null, lp_head($cols[($si + 1) % count($cols)]), (int)round((int)$SIDE['sf'] * 0.4), $sd)];
     $looks[] = lp_scene($titel.' – dyk', $path.'/Farver', $vals, $t === 'Fuld' ? 0 : 1500); }
   $bpm = $bpmFra ?: lp_bpm($s);
@@ -266,7 +279,7 @@ function lp_sang(array $s, string $path, int $bpmFra = 0): array {   // $bpmFra:
     $mv = $bpm >= 125 ? ['Kryds', 'Cirkel', 'Vifte', 'Nik'][$hs % 4] : ['Sweep', 'Bølger', 'Vifte', 'Nik'][$hs % 4];
   elseif ($t !== 'Fuld' && in_array($mv, ['Rolig', 'Søjler', 'Ingen', ''], true))             // rolige sange: langsom, men forskellig bevægelse
     $mv = ['Rolig', 'Søgelys', 'Publikum-rolig'][$hs % 3];
-  global $forrige; $alt = $t === 'Fuld' ? ($bpm >= 125 ? ['Kryds', 'Nik', 'Cirkel', 'Vifte', 'Sweep'] : ['Nik', 'Sweep', 'Bølger', 'Vifte', 'Kryds']) : ['Rolig', 'Søgelys', 'Publikum-rolig', 'Publikum'];
+  global $forrige, $LOFT, $LOFTEFX, $SORT; $alt = $t === 'Fuld' ? ($bpm >= 125 ? ['Kryds', 'Nik', 'Cirkel', 'Vifte', 'Sweep'] : ['Nik', 'Sweep', 'Bølger', 'Vifte', 'Kryds']) : ['Rolig', 'Søgelys', 'Publikum-rolig', 'Publikum'];
   if (($forrige['mv'] ?? '') === $mv) foreach ($alt as $a) if ($a !== $mv && isset($MOV[$a])) { $mv = $a; break; }   // aldrig samme bevægelse to sange i træk
   $forrige['mv'] = $mv;
   $efx = $t === 'Fuld' ? lp_efx_tempo($mv, $bpm) : null;   // upbeat: bevægelsen følger tempoet (én runde pr. takt)
@@ -275,9 +288,12 @@ function lp_sang(array $s, string $path, int $bpmFra = 0): array {   // $bpmFra:
   else {   // liv i lyset: hovedbevægelsen skifter undervejs med en op/ned-bevægelse (loft ↔ gulv)
     $takt = (int)round(4 * 60000 / max(60, $bpm));
     if ($t === 'Fuld') { $op = $mv === 'Nik' ? 'Cirkel' : 'Nik'; $opF = lp_efx_tempo($op, $bpm) ?? $MOV[$op];
-      $bev = lp_chaser($titel.' – bevægelser', $path, [[$hoved, 8 * $takt], [$opF, 4 * $takt], [$hoved, 8 * $takt], [$MOV['Bølger'], 4 * $takt]], 0, 1000, true); }
+      if ($LOFT) {   // gulv → (slukket) → loft → (slukket) → gulv
+        $lf = array_values($LOFTEFX)[abs(crc32($titel)) % count($LOFTEFX)];
+        $bev = lp_chaser($titel.' – bevægelser', $path, [[$hoved, 8 * $takt], [$opF, 4 * $takt], [$SORT['op'], 900], [$lf, 8 * $takt], [$SORT['ned'], 900]], 0, 1000, true); }
+      else $bev = lp_chaser($titel.' – bevægelser', $path, [[$hoved, 8 * $takt], [$opF, 4 * $takt], [$hoved, 8 * $takt], [$MOV['Bølger'], 4 * $takt]], 0, 1000, true); }
     else $bev = lp_chaser($titel.' – bevægelser', $path, [[$hoved, 20000], [$MOV['Bølger'], 12000]], 0, 1000, true); }
-  $parts = [$GRUND, $look, $bev]; if (isset($REKS[$l['r']])) $parts[] = $REKS[$l['r']];
+  $parts = [$GRUND, $look, $bev]; if ($loftK) $parts[] = $SORT['taend'];   // heads tændt hele sangen – de slukkede skift ligger oven på if (isset($REKS[$l['r']])) $parts[] = $REKS[$l['r']];
   $note = $l['p'].' · '.$t.(isset($REKS[$l['r']]) ? ' · 💨 ekstra røg ('.mb_strtolower((string)$l['r']).')' : (($roegMaks && in_array($l['r'], ['Middel', 'Meget'], true)) ? ' · 💨 røg: '.mb_strtolower((string)$l['r']).' (i hånden)' : '')).($l['x'] ? ' – '.$l['x'] : '');
   return $lavet[$k] = [lp_coll($titel, $path, $parts), $note];
 }

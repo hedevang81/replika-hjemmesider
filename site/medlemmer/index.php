@@ -270,7 +270,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     flash('Sidelyset er gemt – hent lysprogrammet igen på den bærbare (start "REPLIKA lys").'); go('t=admin#sidelys');
   }
   if ($a === 'lysbox' && is_admin()) {
-    $b = []; foreach (['pv', 'ph', 'to', 'tn'] as $k) $b[$k] = max(0, min(255, (int)($_POST[$k] ?? 0))); foreach (['vo', 'vn'] as $k) if (($_POST[$k] ?? '') !== '') $b[$k] = max(0, min(255, (int)$_POST[$k]));
+    $b = []; foreach (['pv', 'ph', 'to', 'tn'] as $k) $b[$k] = max(0, min(255, (int)($_POST[$k] ?? 0))); foreach (['vo', 'vn', 'la', 'lb'] as $k) if (($_POST[$k] ?? '') !== '') $b[$k] = max(0, min(255, (int)$_POST[$k]));
     locked(function () use ($b) { $L = load('lysopsaetning'); $L['box'] = $b; save('lysopsaetning', $L); });
     flash('Bevægelsesområdet er gemt – hent lysprogrammet igen på den bærbare (start "REPLIKA lys").'); go('t=admin#lysbox');
   }
@@ -798,8 +798,8 @@ var save=function(){try{sessionStorage.setItem(k,n.scrollLeft)}catch(e){}};n.add
       <div><label>Tilt – højest (højt ud mod salen, aldrig bagud)</label><input type="number" min="0" max="255" name="to" value="<?= (int)$BX['to'] ?>"></div>
       <div><label>Tilt – lavest (gulvet lige foran scenen)</label><input type="number" min="0" max="255" name="tn" value="<?= (int)$BX['tn'] ?>"></div></div>
     <div class="grid2"><div><label>Bevægelser – højest (mod loftet)</label><input type="number" min="0" max="255" name="vo" value="<?= (int)($BX['vo'] ?? (int)$BX['to']) ?>"></div>
-      <div><label>Bevægelser – lavest (lige ned)</label><input type="number" min="0" max="255" name="vn" value="<?= (int)($BX['vn'] ?? (int)$BX['tn']) ?>"></div></div>
-    <p class="muted small">Bevægelserne i sangene må gå længere op og ned end de faste positioner. Lyser de bagud eller ned i bandet, så ret tallene her og start "REPLIKA lys" igen.</p>
+      <div><label>Bevægelser – lavest (lige ned)</label><input type="number" min="0" max="255" name="vn" value="<?= (int)($BX['vn'] ?? ((int)$BX['tn'] + 30)) ?>"></div></div>
+    <p class="muted small">Bevægelserne i sangene må gå længere ned (mod scenen) end de faste positioner – aldrig højere end "Tilt – højest", så publikum ikke får lys i øjnene. Lyser de bagud eller ned i bandet, så ret tallene her og start "REPLIKA lys" igen.</p>
       <p><button class="btn sm">Gem område</button></p></form></details>
   <?php $OPS = load('lysopsaetning'); $NV = array_replace([1 => [20, 2, 75], 2 => [25, 3, 60], 3 => [35, 5, 45], 4 => [50, 6, 30], 5 => [65, 8, 25]], (array)($OPS['niv'] ?? [])); $EK = array_replace(['Middel' => [20, 3, 30], 'Meget' => [35, 5, 15]], (array)($OPS['eks'] ?? [])); ?>
   <details class="card" id="roegniv"><summary><b>💨 Røg-niveauer</b> <span class="muted small">– hvor meget røgmaskinen giver på hvert niveau</span></summary>
