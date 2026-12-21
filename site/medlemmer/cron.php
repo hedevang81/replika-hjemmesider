@@ -61,19 +61,22 @@ if (!empty($EZ_IMAP_PASS)) {
         && ($x['dato'] ?? '') <= $j['dato'] && ((($x['slut'] ?? '') ?: $x['dato']) >= $j['dato'])) $optaget[] = $x; } catch (Throwable $e) {}
       if ($optaget) { $far = true; $log[] = 'Eventzonen: '.$j['dato'].' er allerede booket – Kan du? ikke sendt';
         locked(function () use ($j, $optaget) { $J = load('spillejob'); foreach ($J as &$x) if ($x['id'] === $j['id']) $x['noter'] = trim(($x['noter'] ?? '')."\nOBS: Vi er allerede booket denne dag (".job_title($optaget[0]).").") ; unset($x); save('spillejob', $J); }); }
-      $p = null; if ($j['dato'] >= $TODAY && !$far) { try { $p = poll_create($j, 'Eventzonen (automatisk)', $pool); } catch (Throwable $e) { $log[] = 'Kan du? kunne ikke sendes: '.$e->getMessage(); } }
+      $p = null; if ($j['dato'] >= $TODAY && !$far) { try { $p = poll_create($j, 'Eventzonen (automatisk)', $pool, admins()); } catch (Throwable $e) { $log[] = 'Kan du? kunne ikke sendes: '.$e->getMessage(); } }
       $bl = blocks_overlapping($j['dato'], $j['dato']);
       $who = ($optaget ? "\n⚠ VI ER ALLEREDE BOOKET DENNE DAG: ".implode(', ', array_map('job_title', $optaget)).". \"Kan du?\" er derfor IKKE sendt – husk at afvise kunden på Eventzonen.\n" : '')
         .($bl ? "\n⚠ Blokeret i kalenderen af: ".implode(', ', array_unique(array_map(fn($b) => fornavn($b['bruger']).(!empty($b['privat']) ? '' : ($b['grund'] ? ' ('.$b['grund'].')' : '')), $bl))).($optaget ? '' : " – de er automatisk sat til NEJ.")."\n" : "\n✓ Ingen i bandet har blokeret datoen.\n");
-      foreach (admins() as $a) if (wants_mail($a)) rpm_mail(user_email($a), ($optaget ? 'OPTAGET – ' : ($far ? 'Langt væk – ' : ($bl ? 'Blokeret af nogle – ' : ''))).'Ny forespørgsel fra Eventzonen: '.dk($j['dato'], false).' – '.$j['titel'],
+      foreach (admins() as $a) if (wants_mail($a)) { $mit = '';
+        if ($p && array_key_exists($a, $p['svar']) && $p['svar'][$a]['svar'] === null) { [$mj, $mn] = poll_links($p, $a); $mit = "\n".($pool ? 'Dit eget svar – vil du byde ind?' : 'Dit eget svar – kan du spille?')."\nJA: $mj\nNEJ: $mn\n"; }
+        rpm_mail(user_email($a), ($optaget ? 'OPTAGET – ' : ($far ? 'Langt væk – ' : ($bl ? 'Blokeret af nogle – ' : ''))).'Ny forespørgsel fra Eventzonen: '.dk($j['dato'], false).' – '.$j['titel'],
         "Hej ".fornavn($a)."\n\nDer er kommet en ny forespørgsel på Eventzonen, og den er lagt i Backstage:\n\n".job_summary($j).($j['noter'] ? "\n".$j['noter']."\n" : '').$who
         .($km !== null ? "Køretid fra Herning: ca. $km min.\n" : "Køretid fra Herning: kunne ikke beregnes ud fra stedet.\n")
         .($pool ? "\nDet er en Open Pool-forespørgsel (sendt til flere bands). Alle i bandet er orienteret og svarer kun JA, hvis de vil byde ind – der kommer ingen rykkere. Se, hvem der har meldt sig:\n".$SITE_URL.'/medlemmer/?t=kom#j'.rawurlencode($j['id'])."\n" : '')
         .($far && !$optaget ? "\nDen ligger længere fra Herning end jeres grænse, så \"Kan du?\" er IKKE sendt til bandet. Vil I alligevel byde på den, så send den her:\n".$SITE_URL.'/medlemmer/?ret='.rawurlencode($j['id'])."\n" : '')
         .($p && !$pool ? "\n\"Kan du?\" er sendt automatisk til bandet – alle får en påmindelse hver 24. time, til de har svaret. Følg svarene her:\n".$SITE_URL.'/medlemmer/?t=kom#j'.rawurlencode($j['id'])
              : ($far || $pool ? '' : "\nSend \"Kan du?\" til bandet (sæt flueben i \"Send forespørgsel\" og gem):\n".$SITE_URL.'/medlemmer/?ret='.rawurlencode($j['id'])))
-        .($j['reference'] ? "\n\nSvar kunden på Eventzonen: ".preg_replace('/^.*· /', '', $j['reference']) : '')."\n\nREPLIKA Backstage");
-      foreach (admins() as $a) { try { rpm_push($a, ($optaget ? '⚠ OPTAGET – ' : '').'Ny forespørgsel fra Eventzonen', dk($j['dato'], false).' · '.$j['titel'], $SITE_URL.'/medlemmer/?t=kom#j'.rawurlencode($j['id'])); } catch (Throwable $e) {} }
+        .$mit.($j['reference'] ? "\n\nSvar kunden på Eventzonen: ".preg_replace('/^.*· /', '', $j['reference']) : '')."\n\nREPLIKA Backstage"); }
+      foreach (admins() as $a) { if ($p && array_key_exists($a, $p['svar']) && $p['svar'][$a]['svar'] === null) continue;
+        try { rpm_push($a, ($optaget ? '⚠ OPTAGET – ' : '').'Ny forespørgsel fra Eventzonen', dk($j['dato'], false).' · '.$j['titel'], $SITE_URL.'/medlemmer/?t=kom#j'.rawurlencode($j['id'])); } catch (Throwable $e) {} }
       $log[] = 'Eventzonen: ny forespørgsel '.$j['dato'].' – '.$j['titel'];
     }
     // Kundebeskeder på Eventzonen → push til admin (mailen ligger allerede i booking@)

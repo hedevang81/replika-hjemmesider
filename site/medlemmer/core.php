@@ -250,12 +250,13 @@ function poll_links(array $p, string $u): array {
   global $SITE_URL; $base = $SITE_URL.'/medlemmer/svar.php?f='.rawurlencode($p['id']).'&u='.rawurlencode($u).'&t='.rawurlencode($p['svar'][$u]['token']);
   return [$base.'&s=ja', $base.'&s=nej'];
 }
-function poll_mail(array $p, array $gig, string $u, bool $reminder): void {
+function poll_mail(array $p, array $gig, string $u, bool $reminder, bool $kunPush = false): void {
   [$ja, $nej] = poll_links($p, $u);
   global $SITE_URL; $url = preg_replace('/&s=ja$/', '', $ja);   // åbner svar-siden direkte (ét tryk for at svare)
   $kort = trim(dk($gig['dato'], false).(!empty($gig['tid']) ? ' kl. '.$gig['tid'] : '').' · '.preg_replace('/^Open Pool: /', '', job_title($gig)));
   $pushed = 0; try { $pushed = rpm_push($u, !empty($p['pool']) ? '🎯 Open Pool – vil du byde ind?' : ($reminder ? '⏰ Mangler dit svar: Kan du?' : '🎸 Kan du spille?'), $kort."\nTryk for at svare", $url, ['svar' => $url, 'pool' => !empty($p['pool'])]); } catch (Throwable $e) {}
   if ($reminder && $pushed > 0) return;   // påmindelser kun som push, når push virker – ellers mail
+  if ($kunPush) return;   // modtageren får svar-linkene i en anden mail (fx admin-mailen fra Eventzonen)
   if (!wants_mail($u)) return;
   if (!empty($p['pool'])) {   // Open Pool: kun orientering – svar kun, hvis du vil byde ind
     rpm_mail(user_email($u), 'Open Pool: Vil du byde ind? '.dk($gig['dato']).' – '.preg_replace('/^Open Pool: /', '', job_title($gig)),
@@ -271,7 +272,7 @@ function poll_mail(array $p, array $gig, string $u, bool $reminder): void {
     ."\nJA, jeg kan:\n$ja\n\nNEJ, jeg kan ikke:\n$nej\n\n(Du kan også svare på medlemssiden. Du får en påmindelse hver 24. time, indtil du har svaret.)\n\nREPLIKA Backstage";
   rpm_mail(user_email($u), $subj, "Hej ".fornavn($u)."\n\n".$body);
 }
-function poll_create(array $gig, string $by, bool $pool = false): array {
+function poll_create(array $gig, string $by, bool $pool = false, array $udenMail = []): array {
   $users = members_for($gig['type'] ?? 'Partyband');
   $bl = blocks_overlapping($gig['dato'], ($gig['slut'] ?? '') ?: $gig['dato']);
   $p = ['id' => uid(), 'gig' => $gig['id'], 'oprettet' => date('c'), 'af' => $by, 'svar' => []] + ($pool ? ['pool' => true] : []);
@@ -280,7 +281,7 @@ function poll_create(array $gig, string $by, bool $pool = false): array {
     foreach ($bl as $b) if ($b['bruger'] === $u) { $p['svar'][$u]['svar'] = 'nej'; $p['svar'][$u]['kommentar'] = 'Har blokeret datoen'; $p['svar'][$u]['tid'] = date('c'); $p['svar'][$u]['auto'] = true; }
   }
   locked(function () use ($p) { $F = load('foresp'); foreach ($F as &$o) if (($o['gig'] ?? '') === $p['gig']) $o['lukket'] = date('c'); unset($o); $F[] = $p; save('foresp', $F); });
-  foreach ($p['svar'] as $u => $s) if ($s['svar'] === null) poll_mail($p, $gig, $u, false);
+  foreach ($p['svar'] as $u => $s) if ($s['svar'] === null) poll_mail($p, $gig, $u, false, in_array($u, $udenMail, true));
   return $p;
 }
 function poll_answer(string $pid, string $u, string $svar, string $kommentar = ''): ?array {
