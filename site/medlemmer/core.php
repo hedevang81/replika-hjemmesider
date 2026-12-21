@@ -147,7 +147,7 @@ function rpm_lys(array $s): array {
   static $f = null; if ($f === null) { $f = is_file(__DIR__.'/lysforslag.php') ? (array)(include __DIR__.'/lysforslag.php') : []; }
   $nk = mb_strtolower(preg_replace('/[^\p{L}\p{N}]+/u', '', (string)($s['titel'] ?? '')));
   $d = $f[$nk] ?? null; $egen = is_array($s['lys'] ?? null) ? $s['lys'] : [];
-  $l = ['p' => $d[0] ?? '', 'f' => $d[1] ?? '', 't' => $d[2] ?? '', 'r' => $d[3] ?? '', 'v' => $d[4] ?? '', 'm' => $d[5] ?? '', 'x' => $d[6] ?? '', 'g' => !empty($d[7]) ? '1' : ''];
+  $l = ['p' => $d[0] ?? '', 'f' => $d[1] ?? '', 't' => $d[2] ?? '', 'r' => $d[3] ?? '', 'v' => $d[4] ?? '', 'm' => $d[5] ?? '', 'x' => $d[6] ?? '', 'g' => !empty($d[7]) ? '1' : '', 'e' => !empty($d[8]) ? '1' : ''];   // g = glider over med samme rytme · e = roligt mellem-lys efter sangen
   if ($egen) foreach ($l as $k => $v) $l[$k] = (string)($egen[$k] ?? '');   // gemte indstillinger erstatter forslaget helt
   if ($l['v'] !== '') $l['v'] = min(75, max(0, (int)$l['v']));
   $l['forslag'] = $egen ? 0 : ($d ? 1 : 0);

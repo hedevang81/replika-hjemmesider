@@ -267,7 +267,7 @@ foreach ($lister as [$navn, $entries]) { $steps = []; $entries = array_values($e
     [$c, $note] = lp_sang($e['sang'], 'Sange', $holdBpm); $steps[] = [$c, 4294967294, $note.($holdBpm ? ' (holder rytmen fra forrige sang)' : '')];
     $lyNu = isset($e['sang']['id']) ? rpm_lys($e['sang']) : []; $holdBpm = !empty($lyNu['g']) ? ($holdBpm ?: lp_bpm($e['sang'])) : 0;
     $nx = $entries[$ix + 1] ?? null; $ly = isset($e['sang']['id']) ? rpm_lys($e['sang']) : [];
-    if ($nx && isset($nx['sang']) && empty($ly['g'])) $steps[] = [lp_mellem($nx['sang']), 4294967294, '… mellem sange (næste: '.$nx['sang']['titel'].')']; }
+    if ($nx && isset($nx['sang']) && !empty($ly['e'])) $steps[] = [lp_mellem($nx['sang']), 4294967294, '… mellem sange (næste: '.$nx['sang']['titel'].')']; }
   if ($steps) $cue[$navn] = lp_chaser('Sætliste – '.$navn, 'Sætlister', $steps, 0, 1000, true, false, 2500); }
 
 /* ---------- Virtual Console ---------- */
