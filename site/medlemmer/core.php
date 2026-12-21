@@ -142,7 +142,7 @@ function vikar_gyldig(string $t): ?array {
 /* Lys pr. sang: egne indstillinger på sangen, ellers forslag fra lysforslag.php */
 const RPM_LYS_TAKT = ['Fuld', 'Blød', 'Fast']; const RPM_LYS_ROEG = ['Ingen', 'Lidt', 'Middel', 'Meget'];
 const RPM_LYS_PRESET = ['Party', 'Pop', 'Rock', "Rock'n'roll", 'Retro', "80'er", 'Funk', 'Disco', 'Soul', 'Blues', 'Fællessang', 'Ballade', 'Unplugged'];
-const RPM_LYS_BEAMS = ['Vifte', 'Kryds', 'Sweep', 'Cirkel', 'Søjler', 'Bølger', 'Søgelys', 'Publikum', 'Rolig', 'Spot'];
+const RPM_LYS_BEAMS = ['Vifte', 'Kryds', 'Nik', 'Sweep', 'Cirkel', 'Søjler', 'Bølger', 'Søgelys', 'Publikum', 'Rolig', 'Spot'];
 function rpm_lys(array $s): array {
   static $f = null; if ($f === null) { $f = is_file(__DIR__.'/lysforslag.php') ? (array)(include __DIR__.'/lysforslag.php') : []; }
   $nk = mb_strtolower(preg_replace('/[^\p{L}\p{N}]+/u', '', (string)($s['titel'] ?? '')));

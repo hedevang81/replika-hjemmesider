@@ -134,10 +134,24 @@ function lp_efx(string $name, string $algo, float $fw, float $fh, float $fy = 0.
 }
 // Moving heads: positionskanalen 2 (hastighed) = 90, så de glider i stedet for at springe
 $pos = fn(string $name, array $pts) => lp_scene($name, 'Moving heads', array_map(fn($h, $p) => [$h[0], [0 => $p[0], 2 => $p[1]]], LP_HEADS, $pts));   // 14 kanaler: 0 pan, 2 tilt
-$MOV = ['Vifte' => lp_efx('Vifte', 'Line', 1.0, 0, 0.45, 4000, [0, 60, 120, 180]), 'Kryds' => lp_efx('Kryds', 'Line', 0.8, 0, 0.5, 4000, [0, 0, 0, 0], ['Forward', 'Backward', 'Forward', 'Backward']),
-  'Sweep' => lp_efx('Sweep', 'Line', 1.0, 0, 0.7, 8000), 'Cirkel' => lp_efx('Cirkel', 'Circle', 0.6, 0.45, 0.5, 4000, [0, 90, 180, 270]),
-  'Bølger' => lp_efx('Bølger', 'Eight', 0.8, 0.35, 0.5, 9000, [0, 45, 90, 135]), 'Søgelys' => lp_efx('Søgelys (salen)', 'Circle', 1.0, 0.5, 0.65, 7000, [0, 90, 180, 270]),
-  'Rolig' => lp_efx('Rolig bevægelse', 'Circle', 0.3, 0.2, 0.5, 12000, [0, 90, 180, 270])];
+// Bevægelser: [algoritme, bredde, højde, lodret midte, varighed ms, forskydning pr. head, retning pr. head] – brug hele området, også op/ned
+$EFXDEF = [
+  'Vifte'   => ['Line', 1.0, 1.0, 0.5, 4000, [0, 60, 120, 180]],                                     // skrå vifte: ud over salen og ned mod gulvet
+  'Kryds'   => ['Line', 0.8, 1.0, 0.5, 4000, [0, 0, 0, 0], ['Forward', 'Backward', 'Forward', 'Backward']],   // beams krydser hinanden på skrå
+  'Sweep'   => ['Line', 1.0, 0.6, 0.6, 7000, [0, 30, 60, 90]],
+  'Cirkel'  => ['Circle', 0.6, 1.0, 0.5, 4000, [0, 90, 180, 270]],
+  'Nik'     => ['Line', 0.05, 1.0, 0.5, 3000, [0, 90, 180, 270]],                                    // op/ned i bølge hen over heads
+  'Bølger'  => ['Eight', 0.8, 1.0, 0.5, 9000, [0, 45, 90, 135]],
+  'Søgelys' => ['Circle', 1.0, 0.8, 0.6, 7000, [0, 90, 180, 270]],
+  'Rolig'   => ['Circle', 0.3, 0.6, 0.5, 12000, [0, 90, 180, 270]],
+];
+$efxNavn = ['Søgelys' => 'Søgelys (salen)', 'Rolig' => 'Rolig bevægelse'];
+$MOV = []; foreach ($EFXDEF as $n => $d) $MOV[$n] = lp_efx($efxNavn[$n] ?? $n, $d[0], $d[1], $d[2], $d[3], $d[4], $d[5], $d[6] ?? ['Forward', 'Forward', 'Forward', 'Forward']);
+$efxHurtig = [];   // hurtigere udgave i takt til upbeat-sange (cache pr. bevægelse og tempo)
+function lp_efx_tempo(string $mv, int $bpm): ?int { global $EFXDEF, $efxHurtig, $MOV;
+  if (!isset($EFXDEF[$mv]) || $bpm < 112 || in_array($mv, ['Rolig', 'Søgelys', 'Bølger'], true)) return null;
+  $takter = $mv === 'Sweep' ? 2 : 1; $dur = (int)round($takter * 4 * 60000 / $bpm); $k = $mv.'@'.$dur; $d = $EFXDEF[$mv];
+  return $efxHurtig[$k] ??= lp_efx($mv.' – hurtig ('.$bpm.' BPM)', $d[0], $d[1], $d[2], $d[3], $dur, $d[5], $d[6] ?? ['Forward', 'Forward', 'Forward', 'Forward']); }
 $taktEfx = [$MOV['Vifte'], $MOV['Kryds'], $MOV['Cirkel']];
 $MOV['Søjler'] = $pos('Søjler lige op', array_map(fn($f) => [lp_x($f), lp_y(0)], [0.35, 0.45, 0.55, 0.65]));
 $MOV['Publikum'] = $pos('Lys på publikum', array_map(fn($f) => [lp_x($f), lp_y(0.9)], [0.2, 0.4, 0.6, 0.8]));
@@ -241,13 +255,14 @@ function lp_sang(array $s, string $path, int $bpmFra = 0): array {   // $bpmFra:
   $mv = (string)$l['m'];
   $bpm = $bpmFra ?: lp_bpm($s); $hs = abs(crc32($titel));
   if ($t === 'Fuld' && in_array($mv, ['Rolig', 'Søjler', 'Publikum', 'Ingen', ''], true))   // festsange: bevægelse efter tempo
-    $mv = $bpm >= 125 ? ['Kryds', 'Cirkel', 'Vifte'][$hs % 3] : ['Sweep', 'Bølger', 'Vifte'][$hs % 3];
+    $mv = $bpm >= 125 ? ['Kryds', 'Cirkel', 'Vifte', 'Nik'][$hs % 4] : ['Sweep', 'Bølger', 'Vifte', 'Nik'][$hs % 4];
   elseif ($t !== 'Fuld' && in_array($mv, ['Rolig', 'Søjler', 'Ingen', ''], true))             // rolige sange: langsom, men forskellig bevægelse
     $mv = ['Rolig', 'Søgelys', 'Publikum-rolig'][$hs % 3];
-  global $forrige; $alt = $t === 'Fuld' ? ($bpm >= 125 ? ['Kryds', 'Cirkel', 'Vifte', 'Sweep'] : ['Sweep', 'Bølger', 'Vifte', 'Kryds']) : ['Rolig', 'Søgelys', 'Publikum-rolig', 'Publikum'];
+  global $forrige; $alt = $t === 'Fuld' ? ($bpm >= 125 ? ['Kryds', 'Nik', 'Cirkel', 'Vifte', 'Sweep'] : ['Nik', 'Sweep', 'Bølger', 'Vifte', 'Kryds']) : ['Rolig', 'Søgelys', 'Publikum-rolig', 'Publikum'];
   if (($forrige['mv'] ?? '') === $mv) foreach ($alt as $a) if ($a !== $mv && isset($MOV[$a])) { $mv = $a; break; }   // aldrig samme bevægelse to sange i træk
   $forrige['mv'] = $mv;
-  $parts = [$GRUND, $look, $MOV[$mv] ?? $MOV['Rolig']]; if (isset($REKS[$l['r']])) $parts[] = $REKS[$l['r']];
+  $efx = $t === 'Fuld' ? lp_efx_tempo($mv, $bpm) : null;   // upbeat: bevægelsen følger tempoet (én runde pr. takt)
+  $parts = [$GRUND, $look, $efx ?? ($MOV[$mv] ?? $MOV['Rolig'])]; if (isset($REKS[$l['r']])) $parts[] = $REKS[$l['r']];
   $note = $l['p'].' · '.$t.(isset($REKS[$l['r']]) ? ' · 💨 ekstra røg ('.mb_strtolower((string)$l['r']).')' : (($roegMaks && in_array($l['r'], ['Middel', 'Meget'], true)) ? ' · 💨 røg: '.mb_strtolower((string)$l['r']).' (i hånden)' : '')).($l['x'] ? ' – '.$l['x'] : '');
   return $lavet[$k] = [lp_coll($titel, $path, $parts), $note];
 }
@@ -306,6 +321,7 @@ if ($auto) {   // røg-niveau 0–5: grundniveau kører hele aftenen – tryk op
 $sd = ++$wid; $sdf = '';
 foreach (array_unique($fuld) as $f) $sdf .= '<Function FadeIn="0" FadeOut="0" Duration="7">'.$f."</Function>\n";   // 7 = ×4: ét skift pr. takt (4 tap-slag)
 foreach ($taktEfx as $f) $sdf .= '<Function FadeIn="0" FadeOut="0" Duration="8">'.$f."</Function>\n";
+foreach ($efxHurtig as $k => $f) $sdf .= '<Function FadeIn="0" FadeOut="0" Duration="'.(str_starts_with($k, 'Sweep@') ? 8 : 7).'">'.$f."</Function>\n";   // hurtige bevægelser: 1 runde pr. takt (Sweep: 2)
 $V[] = '<SpeedDial Caption="Tempo (tap: T)" ID="'.$sd.'">'."\n".'<WindowState Visible="True" X="970" Y="10" Width="200" Height="175"/>'."\n".$app('Default', 'Default', 'Sunken')."\n".$sdf.'<AbsoluteValue Minimum="250" Maximum="1500"/>'."\n<Key>T</Key>\n</SpeedDial>";
 $V[] = '<AudioTriggers Caption="Stortromme → tempo (A)" ID="'.(++$wid).'" BarsNumber="5">'."\n".'<WindowState Visible="True" X="970" Y="190" Width="200" Height="180"/>'."\n".$app('Default', 'Default', 'Sunken')."\n<Key>A</Key>\n</AudioTriggers>";   // kobles til Tempo i QLC+ (Volume → Widget: Tempo) – se lysdokumentet
 
