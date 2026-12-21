@@ -797,8 +797,8 @@ var save=function(){try{sessionStorage.setItem(k,n.scrollLeft)}catch(e){}};n.add
       <div><label>Pan – yderst til højre (ud mod salen)</label><input type="number" min="0" max="255" name="ph" value="<?= (int)$BX['ph'] ?>"></div>
       <div><label>Tilt – højest (højt ud mod salen, aldrig bagud)</label><input type="number" min="0" max="255" name="to" value="<?= (int)$BX['to'] ?>"></div>
       <div><label>Tilt – lavest (gulvet lige foran scenen)</label><input type="number" min="0" max="255" name="tn" value="<?= (int)$BX['tn'] ?>"></div></div>
-    <div class="grid2"><div><label>Bevægelser – højest (mod loftet)</label><input type="number" min="0" max="255" name="vo" value="<?= (int)($BX['vo'] ?? ((int)$BX['to'] - 17)) ?>"></div>
-      <div><label>Bevægelser – lavest (lige ned)</label><input type="number" min="0" max="255" name="vn" value="<?= (int)($BX['vn'] ?? ((int)$BX['tn'] + 20)) ?>"></div></div>
+    <div class="grid2"><div><label>Bevægelser – højest (mod loftet)</label><input type="number" min="0" max="255" name="vo" value="<?= (int)($BX['vo'] ?? ((int)$BX['to'] - 37)) ?>"></div>
+      <div><label>Bevægelser – lavest (lige ned)</label><input type="number" min="0" max="255" name="vn" value="<?= (int)($BX['vn'] ?? ((int)$BX['tn'] + 40)) ?>"></div></div>
     <p class="muted small">Bevægelserne i sangene må gå længere op og ned end de faste positioner. Lyser de bagud eller ned i bandet, så ret tallene her og start "REPLIKA lys" igen.</p>
       <p><button class="btn sm">Gem område</button></p></form></details>
   <?php $OPS = load('lysopsaetning'); $NV = array_replace([1 => [20, 2, 75], 2 => [25, 3, 60], 3 => [35, 5, 45], 4 => [50, 6, 30], 5 => [65, 8, 25]], (array)($OPS['niv'] ?? [])); $EK = array_replace(['Middel' => [20, 3, 30], 'Meget' => [35, 5, 15]], (array)($OPS['eks'] ?? [])); ?>
