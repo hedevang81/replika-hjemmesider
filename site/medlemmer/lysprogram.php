@@ -65,7 +65,7 @@ $roegRum = (string)($rum['roeg'] ?? 'Lille'); if ($roegRum === 'Normal' || $roeg
 $pauseFarve = in_array($rum['pause'] ?? '', ['Blå', 'Varm', 'REPLIKA'], true) ? $rum['pause'] : 'Blå';
 $OPS = load('lysopsaetning');
 $NIV = array_replace([1 => [20, 2, 75], 2 => [25, 3, 60], 3 => [35, 5, 45], 4 => [50, 6, 30], 5 => [65, 8, 25]], array_map(fn($a) => array_map('intval', (array)$a), (array)($OPS['niv'] ?? [])));   // [ydelse %, sek. tændt, hvert sek.]
-$SIDE = array_merge(['parV' => '34', 'parH' => '12', 'sv' => 45, 'sf' => 55, 'bar' => 45], (array)($OPS['side'] ?? []));   // sidelys: hvilket spot-par er forrest, % varmt hvidt på sangerne, % farver
+$SIDE = array_merge(['parV' => '34', 'parH' => '12', 'sv' => 32, 'sf' => 55, 'bar' => 45], (array)($OPS['side'] ?? []));   // sidelys: hvilket spot-par er forrest, % varmt hvidt på sangerne, % farver
 $EKS = array_replace(['Middel' => [20, 3, 30], 'Meget' => [35, 5, 15]], array_map(fn($a) => array_map('intval', (array)$a), (array)($OPS['eks'] ?? [])));   // [+ydelse %, sek. tændt, hvert sek.]
 $lister = [];
 if ($job) {
