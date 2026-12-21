@@ -264,6 +264,7 @@ $cue = [];
 foreach ($lister as [$navn, $entries]) { $steps = []; $entries = array_values($entries); $holdBpm = 0;
   foreach ($entries as $ix => $e) {
     if (isset($e['saet'])) { $steps[] = [$PAUSE, 4294967294, 'Pause – '.$e['saet']]; $holdBpm = 0; continue; }
+    lp_mellem($e['sang']);   // altid med: Onstage viser sangens rolige mellem-lys, når der bladres på iPad'en
     [$c, $note] = lp_sang($e['sang'], 'Sange', $holdBpm); $steps[] = [$c, 4294967294, $note.($holdBpm ? ' (holder rytmen fra forrige sang)' : '')];
     $lyNu = isset($e['sang']['id']) ? rpm_lys($e['sang']) : []; $holdBpm = !empty($lyNu['g']) ? ($holdBpm ?: lp_bpm($e['sang'])) : 0;
     $nx = $entries[$ix + 1] ?? null; $ly = isset($e['sang']['id']) ? rpm_lys($e['sang']) : [];
