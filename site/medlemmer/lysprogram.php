@@ -24,6 +24,8 @@ const LP_SIDES = [[9, 'Sidelys venstre (CLMPAR3)', 78, 'V'], [10, 'Sidelys højr
 // Kanaler pr. lampe
 function lp_uhvid(array $c): array { $w = (int)($c[3] ?? 0); if ($w > 0 && $c[0] + $c[1] + $c[2] === 0) { $c[0] = $c[1] = $c[2] = (int)round($w * 0.6); } $c[3] = 0; return $c; }   // LED-barerne bruger ikke den hvide LED (for skarp) – rent hvidt blandes af RGB
 function lp_bar(array $c6, int $lvl, bool $hvid = false): array { global $SIDE; if (!$hvid) $c6 = lp_uhvid($c6); $lvl = (int)round($lvl * max(1, min(100, (int)($SIDE['bar'] ?? 5))) / 100); $v = []; for ($sec = 0; $sec < 6; $sec++) foreach ($c6 as $k => $x) $v[$sec * 6 + $k] = (int)round($x * $lvl / 255); return $v; }   // samme farve i alle 6 sektioner
+function lp_barS(array $sek, int $lvl): array { global $SIDE; $lvl = (int)round($lvl * max(1, min(100, (int)($SIDE['bar'] ?? 5))) / 100); $v = [];   // én farve (LP_C-navn) eller null (slukket) pr. sektion
+  for ($sec = 0; $sec < 6; $sec++) { $c = $sek[$sec] === null ? [0, 0, 0, 0, 0, 0] : lp_uhvid(LP_C[$sek[$sec]]); foreach ($c as $k => $x) $v[$sec * 6 + $k] = (int)round($x * $lvl / 255); } return $v; }
 function lp_hv(int $dim, array $rgbw): array { return [5 => $dim, 6 => $rgbw[0], 7 => $rgbw[1], 8 => $rgbw[2], 9 => $rgbw[3]]; }   // MH-100: 5 dimmer, 6–9 RGBW
 function lp_side(?int $forPct, ?array $bagRgbw, int $bagPct = 0, string $side = 'V'): array {   // forreste 2 spots: varmt hvidt på sangerne – bagerste 2: farve
   global $SIDE; $v = [0 => 0, 1 => 255, 2 => 0, 19 => 0, 20 => 0];
@@ -205,14 +207,29 @@ function lp_sang(array $s, string $path, int $bpmFra = 0): array {   // $bpmFra:
   $master = (int)round(min(75, (int)($l['v'] ?: 75)) / 100 * 255 * $niveau / 100);
   $hdim = 255;   // moving heads kører altid fuld styrke – kun LED-barerne dæmpes
   $looks = [];
-  // Fuld: hvert taktslag skifter lyset tydeligt – barerne blinker skiftevis (forreste/bagerste), heads pulserer, farven skifter
+  // Variation mellem sangene: hver sang får sit eget mønster på barer, heads og bagerste sidespots (fast pr. titel)
+  $hs = abs(crc32($titel)); $bpmS = $bpmFra ?: lp_bpm($s);
+  if ($t === 'Fuld') { $barStil = [1, 3, 4][$hs % 3]; $headStil = 1 + $hs % 2; $sideStil = 1 + intdiv($hs, 3) % 2; }      // festsange: striber/halve/prikker, heads i flere farver
+  elseif ($t === 'Fast') { $barStil = [2, 1][$hs % 2]; $headStil = $hs % 2 ? 2 : 0; $sideStil = 1; }                        // faste looks: rolige mønstre
+  else { $barStil = [0, 2][$hs % 2]; $headStil = 0; $sideStil = 0; }                                                         // rolige sange: hele/halve barer, heads samlet
+  $K = count($cols); $cf = fn($i) => $cols[(($i % $K) + $K) % $K];
   $pulser = $t === 'Fuld' ? [0, 1] : [-1];
-  foreach ($cols as $n => $c) foreach ($pulser as $p) { $vals = [];
-    foreach (LP_BARS as $bi => [$fx]) { $bl = ($p < 0 || $bi % 2 === $p) ? $master : (int)round($master * 0.15);
-      $vals[] = [$fx, lp_bar(LP_C[$t === 'Fuld' ? $cols[($n + $bi) % count($cols)] : $c], $bl)]; }
-    foreach (LP_HEADS as $hi => [$fx]) { $hc = lp_head($cols[($n + $hi + 1) % count($cols)]);
-      $hd = ($l['m'] === 'Spot' && $hi !== 1) ? 0 : (($p < 0 || $hi % 2 === $p) ? $hdim : 70); $vals[] = [$fx, lp_hv($hd, $hc)]; }
-    foreach (LP_SIDES as $si => [$fx, , , $sd]) $vals[] = [$fx, lp_side(null, lp_head($cols[($n + $si + max(0, $p)) % count($cols)]), (int)$SIDE['sf'], $sd)];
+  foreach ($cols as $n => $c) foreach ($pulser as $p) { $vals = []; $pp = max(0, $p);
+    foreach (LP_BARS as $bi => [$fx]) {
+      $bl = ($p < 0 || $bi % 2 === $p || $barStil >= 3) ? $master : (int)round($master * 0.15);
+      switch ($barStil) {
+        case 0: $sek = array_fill(0, 6, $cf($n + $bi)); break;                                          // hele baren i én farve, nabobarer forskellige
+        case 1: $sek = array_map(fn($x) => $cf($n + $x + $pp), range(0, 5)); break;                       // striber i sangens farver
+        case 2: $sek = array_map(fn($x) => $x < 3 ? $cf($n + $bi) : $cf($n + $bi + 1), range(0, 5)); break; // øverste/nederste halvdel i hver sin farve
+        case 3: $sek = array_map(fn($x) => (($x < 3) xor ($pp === 1) xor ($bi % 2 === 1)) ? $cf($n) : null, range(0, 5)); break;  // halve barer der skifter op/ned
+        default: $sek = array_map(fn($x) => ($x + $bi + $n + $pp) % 2 === 0 ? $cf($n + $bi) : null, range(0, 5)); }  // prikker/hver anden sektion
+      $vals[] = [$fx, lp_barS($sek, $bl)]; }
+    foreach (LP_HEADS as $hi => [$fx]) {
+      $hcN = $headStil === 0 ? $cf($n + 1) : ($headStil === 1 ? $cf($n + $hi + 1) : (($hi === 0 || $hi === 3) ? $cf($n) : $cf($n + 1)));
+      $hd = ($l['m'] === 'Spot' && $hi !== 1) ? 0 : (($p < 0 || $hi % 2 === $p) ? $hdim : 70); $vals[] = [$fx, lp_hv($hd, lp_head($hcN))]; }
+    foreach (LP_SIDES as $si => [$fx, , , $sd]) {
+      $scN = $sideStil === 0 ? $cf($n + $si + $pp) : ($sideStil === 1 ? $cf($n + 1) : $cf($n + $si + 1 + $pp));
+      $vals[] = [$fx, lp_side(null, lp_head($scN), (int)$SIDE['sf'], $sd)]; }
     $rc = lp_head($c); $vals[] = [LP_RAGE[0], [1 => 255, 2 => $rc[0], 3 => $rc[1], 4 => $rc[2]]];
     $looks[] = lp_scene($titel.' – farve '.($n + 1).($p > 0 ? 'b' : ''), $path.'/Farver', $vals, $t === 'Fuld' ? 0 : 1500); }
   $bpm = $bpmFra ?: lp_bpm($s);
@@ -220,8 +237,11 @@ function lp_sang(array $s, string $path, int $bpmFra = 0): array {   // $bpmFra:
   elseif ($t === 'Blød') $look = lp_chaser($titel.' – lys (Blød)', $path, $looks, 2500, 5000);
   else $look = $looks[0];
   $mv = (string)$l['m'];
-  if ($t === 'Fuld' && in_array($mv, ['Rolig', 'Søjler', 'Publikum', 'Ingen', ''], true)) $mv = ['Vifte', 'Sweep', 'Kryds', 'Bølger', 'Cirkel'][abs(crc32($titel)) % 5];   // festsange: altid bevægelse
-  elseif ($t !== 'Fuld' && in_array($mv, ['Søjler', 'Ingen', ''], true)) $mv = 'Rolig';
+  $bpm = $bpmFra ?: lp_bpm($s); $hs = abs(crc32($titel));
+  if ($t === 'Fuld' && in_array($mv, ['Rolig', 'Søjler', 'Publikum', 'Ingen', ''], true))   // festsange: bevægelse efter tempo
+    $mv = $bpm >= 125 ? ['Kryds', 'Cirkel', 'Vifte'][$hs % 3] : ['Sweep', 'Bølger', 'Vifte'][$hs % 3];
+  elseif ($t !== 'Fuld' && in_array($mv, ['Rolig', 'Søjler', 'Ingen', ''], true))             // rolige sange: langsom, men forskellig bevægelse
+    $mv = ['Rolig', 'Søgelys', 'Publikum-rolig'][$hs % 3];
   $parts = [$GRUND, $look, $MOV[$mv] ?? $MOV['Rolig']]; if (isset($REKS[$l['r']])) $parts[] = $REKS[$l['r']];
   $note = $l['p'].' · '.$t.(isset($REKS[$l['r']]) ? ' · 💨 ekstra røg ('.mb_strtolower((string)$l['r']).')' : (($roegMaks && in_array($l['r'], ['Middel', 'Meget'], true)) ? ' · 💨 røg: '.mb_strtolower((string)$l['r']).' (i hånden)' : '')).($l['x'] ? ' – '.$l['x'] : '');
   return $lavet[$k] = [lp_coll($titel, $path, $parts), $note];
