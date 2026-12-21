@@ -198,6 +198,10 @@ function lp_sang(array $s, string $path, int $bpmFra = 0): array {   // $bpmFra:
   if (!$l) $l = ['p' => 'Pop', 'f' => 'REPLIKA', 't' => 'Blød', 'r' => 'Ingen', 'v' => 65, 'm' => 'Rolig', 'x' => ''];
   $t = in_array($l['t'], ['Fuld', 'Blød', 'Fast'], true) ? $l['t'] : 'Blød';
   $cols = lp_farver((string)$l['f']);
+  if ($t === 'Fuld') {   // tone-i-tone (fx magenta/lilla) ses næsten ikke skifte – giv en tydelig kontrastfarve
+    $grp = fn($c) => in_array($c, ['rød', 'orange', 'rav', 'guld', 'gul', 'varm gul', 'varm hvid'], true) ? 'varm' : (in_array($c, ['pink', 'neon pink', 'magenta', 'lilla'], true) ? 'pink' : (in_array($c, ['blå', 'dyb blå', 'turkis', 'cyan'], true) ? 'blå' : $c));
+    $g = array_unique(array_map($grp, $cols));
+    if (count($g) === 1) $cols[] = ['varm' => 'lilla', 'pink' => 'cyan', 'blå' => 'rav'][$g[0]] ?? 'lilla'; }
   $master = (int)round(min(75, (int)($l['v'] ?: 75)) / 100 * 255 * $niveau / 100);
   $hdim = 255;   // moving heads kører altid fuld styrke – kun LED-barerne dæmpes
   $looks = [];
@@ -212,10 +216,13 @@ function lp_sang(array $s, string $path, int $bpmFra = 0): array {   // $bpmFra:
     $rc = lp_head($c); $vals[] = [LP_RAGE[0], [1 => 255, 2 => $rc[0], 3 => $rc[1], 4 => $rc[2]]];
     $looks[] = lp_scene($titel.' – farve '.($n + 1).($p > 0 ? 'b' : ''), $path.'/Farver', $vals, $t === 'Fuld' ? 0 : 1500); }
   $bpm = $bpmFra ?: lp_bpm($s);
-  if ($t === 'Fuld') { $look = lp_chaser($titel.' – lys (Fuld)', $path, $looks, 0, (int)round(60000 / $bpm)); $fuld[] = $look; }
+  if ($t === 'Fuld') { $look = lp_chaser($titel.' – lys (Fuld)', $path, $looks, 300, (int)round(4 * 60000 / $bpm)); $fuld[] = $look; }   // ét skift pr. takt – ser rigtigt ud, selvom tempoet varierer
   elseif ($t === 'Blød') $look = lp_chaser($titel.' – lys (Blød)', $path, $looks, 2500, 5000);
   else $look = $looks[0];
-  $parts = [$GRUND, $look, $MOV[$l['m']] ?? $MOV['Rolig']]; if (isset($REKS[$l['r']])) $parts[] = $REKS[$l['r']];
+  $mv = (string)$l['m'];
+  if ($t === 'Fuld' && in_array($mv, ['Rolig', 'Søjler', 'Publikum', 'Ingen', ''], true)) $mv = ['Vifte', 'Sweep', 'Kryds', 'Bølger', 'Cirkel'][abs(crc32($titel)) % 5];   // festsange: altid bevægelse
+  elseif ($t !== 'Fuld' && in_array($mv, ['Søjler', 'Ingen', ''], true)) $mv = 'Rolig';
+  $parts = [$GRUND, $look, $MOV[$mv] ?? $MOV['Rolig']]; if (isset($REKS[$l['r']])) $parts[] = $REKS[$l['r']];
   $note = $l['p'].' · '.$t.(isset($REKS[$l['r']]) ? ' · 💨 ekstra røg ('.mb_strtolower((string)$l['r']).')' : (($roegMaks && in_array($l['r'], ['Middel', 'Meget'], true)) ? ' · 💨 røg: '.mb_strtolower((string)$l['r']).' (i hånden)' : '')).($l['x'] ? ' – '.$l['x'] : '');
   return $lavet[$k] = [lp_coll($titel, $path, $parts), $note];
 }
@@ -271,7 +278,7 @@ if ($auto) {   // røg-niveau 0–5: grundniveau kører hele aftenen – tryk op
   $V[] = '<SoloFrame Caption="Røg-niveau" ID="'.(++$wid).'">'."\n".$app('Default', 'Default', 'Sunken')."\n".'<WindowState Visible="True" X="1180" Y="80" Width="120" Height="420"/>'."\n<AllowChildren>True</AllowChildren>\n<AllowResize>True</AllowResize>\n<ShowHeader>False</ShowHeader>\n<ShowEnableButton>False</ShowEnableButton>\n<Mixing>False</Mixing>\n<Collapsed>False</Collapsed>\n<Disabled>False</Disabled>\n".implode("\n", $R5)."\n</SoloFrame>"; }
 // Tempo: stortrommen "trykker" på tempoknappen; uden lyd kører lyset videre i sidste tempo, og T retter i hånden
 $sd = ++$wid; $sdf = '';
-foreach (array_unique($fuld) as $f) $sdf .= '<Function FadeIn="0" FadeOut="0" Duration="6">'.$f."</Function>\n";
+foreach (array_unique($fuld) as $f) $sdf .= '<Function FadeIn="0" FadeOut="0" Duration="7">'.$f."</Function>\n";   // 7 = ×4: ét skift pr. takt (4 tap-slag)
 foreach ($taktEfx as $f) $sdf .= '<Function FadeIn="0" FadeOut="0" Duration="8">'.$f."</Function>\n";
 $V[] = '<SpeedDial Caption="Tempo (tap: T)" ID="'.$sd.'">'."\n".'<WindowState Visible="True" X="970" Y="10" Width="200" Height="175"/>'."\n".$app('Default', 'Default', 'Sunken')."\n".$sdf.'<AbsoluteValue Minimum="250" Maximum="1500"/>'."\n<Key>T</Key>\n</SpeedDial>";
 $V[] = '<AudioTriggers Caption="Stortromme → tempo (A)" ID="'.(++$wid).'" BarsNumber="5">'."\n".'<WindowState Visible="True" X="970" Y="190" Width="200" Height="180"/>'."\n".$app('Default', 'Default', 'Sunken')."\n<Key>A</Key>\n</AudioTriggers>";   // kobles til Tempo i QLC+ (Volume → Widget: Tempo) – se lysdokumentet
