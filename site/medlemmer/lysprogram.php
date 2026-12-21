@@ -20,13 +20,13 @@ session_write_close();
 const LP_BARS = [[0, 'LED-bar venstre forreste', 171], [1, 'LED-bar venstre bagerste', 207], [2, 'LED-bar højre bagerste', 135], [3, 'LED-bar højre forreste', 99]];   // ADJ UB 12H, 36 kanaler (6 sektioner × RGBWA+UV, ingen master)
 const LP_HEADS = [[4, 'Moving head venstre yderst (nr. 4 fra højre)', 43], [5, 'Moving head nr. 3 fra højre', 29], [6, 'Moving head nr. 2 fra højre', 15], [7, 'Moving head højre yderst (nr. 1 fra højre)', 1]];   // Stairville MH-100 Beam, 14 kanaler
 const LP_RAGE = [8, 'Røgmaskine Rage 1000LED', 243];   // 6 kanaler: røg, master, R, G, B, strobe
-const LP_SIDES = [[9, 'Sidelys venstre (CLMPAR3)', 78], [10, 'Sidelys højre (CLMPAR3)', 57]];   // Cameo CLMPAR3, 21 kanaler (4 spots × RGBW)
+const LP_SIDES = [[9, 'Sidelys venstre (CLMPAR3)', 78, 'V'], [10, 'Sidelys højre (CLMPAR3)', 57, 'H']];   // Cameo CLMPAR3, 21 kanaler (4 spots × RGBW)
 // Kanaler pr. lampe
 function lp_bar(array $c6, int $lvl): array { $v = []; for ($sec = 0; $sec < 6; $sec++) foreach ($c6 as $k => $x) $v[$sec * 6 + $k] = (int)round($x * $lvl / 255); return $v; }   // samme farve i alle 6 sektioner
 function lp_hv(int $dim, array $rgbw): array { return [5 => $dim, 6 => $rgbw[0], 7 => $rgbw[1], 8 => $rgbw[2], 9 => $rgbw[3]]; }   // MH-100: 5 dimmer, 6–9 RGBW
-function lp_side(?int $forPct, ?array $bagRgbw, int $bagPct = 0): array {   // forreste 2 spots: varmt hvidt på sangerne – bagerste 2: farve
+function lp_side(?int $forPct, ?array $bagRgbw, int $bagPct = 0, string $side = 'V'): array {   // forreste 2 spots: varmt hvidt på sangerne – bagerste 2: farve
   global $SIDE; $v = [0 => 0, 1 => 255, 2 => 0, 19 => 0, 20 => 0];
-  $front = $SIDE['par'] === '34' ? [2, 3] : [0, 1]; $bag = array_values(array_diff([0, 1, 2, 3], $front));
+  $front = ($SIDE['par'.$side] ?? '12') === '34' ? [2, 3] : [0, 1]; $bag = array_values(array_diff([0, 1, 2, 3], $front));
   if ($forPct !== null) foreach ($front as $sp) { $f = $forPct / 100; foreach ([255, 95, 25, 255] as $k => $x) $v[3 + $sp * 4 + $k] = (int)round($x * $f); }
   if ($bagRgbw !== null) foreach ($bag as $sp) foreach ($bagRgbw as $k => $x) $v[3 + $sp * 4 + $k] = (int)round($x * $bagPct / 100);
   return $v;
@@ -65,7 +65,7 @@ $roegRum = (string)($rum['roeg'] ?? 'Lille'); if ($roegRum === 'Normal' || $roeg
 $pauseFarve = in_array($rum['pause'] ?? '', ['Blå', 'Varm', 'REPLIKA'], true) ? $rum['pause'] : 'Blå';
 $OPS = load('lysopsaetning');
 $NIV = array_replace([1 => [20, 2, 75], 2 => [25, 3, 60], 3 => [35, 5, 45], 4 => [50, 6, 30], 5 => [65, 8, 25]], array_map(fn($a) => array_map('intval', (array)$a), (array)($OPS['niv'] ?? [])));   // [ydelse %, sek. tændt, hvert sek.]
-$SIDE = array_merge(['par' => '12', 'sv' => 45, 'sf' => 55], (array)($OPS['side'] ?? []));   // sidelys: hvilket spot-par er forrest, % varmt hvidt på sangerne, % farver
+$SIDE = array_merge(['parV' => '12', 'parH' => '34', 'sv' => 45, 'sf' => 55], (array)($OPS['side'] ?? []));   // sidelys: hvilket spot-par er forrest, % varmt hvidt på sangerne, % farver
 $EKS = array_replace(['Middel' => [20, 3, 30], 'Meget' => [35, 5, 15]], array_map(fn($a) => array_map('intval', (array)$a), (array)($OPS['eks'] ?? [])));   // [+ydelse %, sek. tændt, hvert sek.]
 $lister = [];
 if ($job) {
@@ -144,7 +144,7 @@ $hj = []; foreach (['øverst venstre' => [0, 0], 'øverst højre' => [1, 0], 'ne
   $hj[] = [lp_scene('Område – '.$nv, 'Moving heads/Test', array_map(fn($h) => [$h[0], [0 => lp_x($fx2), 2 => lp_y($fy2), 4 => 30, 12 => 0] + lp_hv(255, [0, 0, 0, 255])], LP_HEADS)), 2500];
 $TEST = lp_chaser('Test: bevægelsesområde', 'Moving heads/Test', $hj, 0, 1000, true);
 // Grundlys: shutter/strobe-kanaler, som sangene ikke rører – så Strobe kan lægges oven på en sang
-$GRUND = lp_scene('Grundlys (shutter åben + varmt lys på sangerne)', 'Effekter', array_merge(array_map(fn($h) => [$h[0], [4 => 30, 10 => 0, 11 => 0, 12 => 0, 13 => 0]], LP_HEADS), [[LP_RAGE[0], [5 => 0]]], array_map(fn($sd) => [$sd[0], lp_side((int)$SIDE['sv'], null)], LP_SIDES)));   // 4 = pan/tilt-hastighed: lidt dæmpet, så beams glider ved skift
+$GRUND = lp_scene('Grundlys (shutter åben + varmt lys på sangerne)', 'Effekter', array_merge(array_map(fn($h) => [$h[0], [4 => 30, 10 => 0, 11 => 0, 12 => 0, 13 => 0]], LP_HEADS), [[LP_RAGE[0], [5 => 0]]], array_map(fn($sd) => [$sd[0], lp_side((int)$SIDE['sv'], null, 0, $sd[3])], LP_SIDES)));   // 4 = pan/tilt-hastighed: lidt dæmpet, så beams glider ved skift
 $RON = lp_scene('Røg – pust (fuld)', 'Røg', [[LP_RAGE[0], [0 => 255]]]); $ROFF = lp_scene('Røg – stop', 'Røg', [[LP_RAGE[0], [0 => 0]]]);
 $grund = LP_RUM[$roegRum][1]; $auto = $roegRum !== 'Hånd' && $roegRum !== 'Ingen';
 $roegScene = fn(int $pct) => lp_scene('Røg '.$pct.' %', 'Røg', [[LP_RAGE[0], [0 => (int)round(max(0, min(100, $pct)) * 2.55)]]]);
@@ -168,7 +168,7 @@ $PAUSER = [];
 $lpPause = function (string $pn, string $suf) use ($PT, $MOV) { $pc = $PT[$pn]; $pd = 72; $vals = [];
   foreach (LP_BARS as $bi => [$fx]) $vals[] = [$fx, lp_bar(LP_C[$pc[$bi % 2]], $pd)];
   foreach (LP_HEADS as $hi => [$fx]) { $hc = lp_head($pc[($hi + 1) % 2]); $vals[] = [$fx, [4 => 30, 12 => 0] + lp_hv($pd, $hc)]; }
-  foreach (LP_SIDES as $si => [$fx]) $vals[] = [$fx, lp_side(0, lp_head($pc[$si % 2]), 28)];
+  foreach (LP_SIDES as $si => [$fx, , , $sd]) $vals[] = [$fx, lp_side(0, lp_head($pc[$si % 2]), 28, $sd)];
   $rc = lp_head($pc[0]); $vals[] = [LP_RAGE[0], [1 => $pd, 2 => $rc[0], 3 => $rc[1], 4 => $rc[2], 5 => 0]];
   return lp_coll('Pauselys – '.$pn.$suf, 'Effekter', [lp_scene('Pauselys '.$pn.' (28 %)'.$suf, 'Effekter', $vals, 3000), $MOV['Rolig']]); };
 // Knapperne og sætlisten har hver deres kopi – ellers stopper QLC+'s solo-gruppe sætlisten, når pausen starter fra den
@@ -191,7 +191,7 @@ function lp_sang(array $s, string $path, int $bpmFra = 0): array {   // $bpmFra:
   foreach ($cols as $n => $c) { $vals = [];
     foreach (LP_BARS as $bi => [$fx]) $vals[] = [$fx, lp_bar(LP_C[$t === 'Fuld' ? $cols[($n + $bi) % count($cols)] : $c], $master)];
     foreach (LP_HEADS as $hi => [$fx]) { $hc = lp_head($cols[($n + $hi + 1) % count($cols)]); $vals[] = [$fx, lp_hv(($l['m'] === 'Spot' && $hi !== 1) ? 0 : $hdim, $hc)]; }
-    foreach (LP_SIDES as $si => [$fx]) $vals[] = [$fx, lp_side(null, lp_head($cols[($n + $si) % count($cols)]), (int)$SIDE['sf'])];
+    foreach (LP_SIDES as $si => [$fx, , , $sd]) $vals[] = [$fx, lp_side(null, lp_head($cols[($n + $si) % count($cols)]), (int)$SIDE['sf'], $sd)];
     $rc = lp_head($c); $vals[] = [LP_RAGE[0], [1 => 255, 2 => $rc[0], 3 => $rc[1], 4 => $rc[2]]];
     $looks[] = lp_scene($titel.' – farve '.($n + 1), $path.'/Farver', $vals, $t === 'Fuld' ? 0 : 1500); }
   $bpm = $bpmFra ?: lp_bpm($s);
@@ -211,7 +211,7 @@ function lp_mellem(array $s): int {
   $m = (int)round(0.45 * 255 * $niveau / 100); $vals = [];
   foreach (LP_BARS as $bi => [$fx]) $vals[] = [$fx, lp_bar(LP_C[$cols[$bi % count($cols)]], $m)];
   foreach (LP_HEADS as $hi => [$fx]) { $hc = lp_head($cols[($hi + 1) % count($cols)]); $vals[] = [$fx, lp_hv(255, $hc)]; }
-  foreach (LP_SIDES as $si => [$fx]) $vals[] = [$fx, lp_side(null, lp_head($cols[$si % count($cols)]), (int)$SIDE['sf'])];
+  foreach (LP_SIDES as $si => [$fx, , , $sd]) $vals[] = [$fx, lp_side(null, lp_head($cols[$si % count($cols)]), (int)$SIDE['sf'], $sd)];
   $sc = lp_scene('Mellem → '.$s['titel'], 'Mellem sange', $vals, 2000);
   return $mellem[$k] = lp_coll('Mellem sange → '.$s['titel'], 'Mellem sange', [$GRUND, $sc, $MOV['Publikum-rolig']]);
 }
@@ -262,7 +262,7 @@ $V[] = '<AudioTriggers Caption="Stortromme → tempo (A)" ID="'.(++$wid).'" Bars
 $fix = '';
 foreach (LP_BARS as [$i2, $nm, $ad]) $fix .= "  <Fixture>\n   <Manufacturer>American DJ</Manufacturer>\n   <Model>UB 12H</Model>\n   <Mode>36 Channel</Mode>\n   <ID>$i2</ID>\n   <Name>".$q($nm)."</Name>\n   <Universe>0</Universe>\n   <Address>".($ad - 1)."</Address>\n   <Channels>36</Channels>\n  </Fixture>\n";
 foreach (LP_HEADS as [$i2, $nm, $ad]) $fix .= "  <Fixture>\n   <Manufacturer>Stairville</Manufacturer>\n   <Model>MH-100 Beam 36x3 LED</Model>\n   <Mode>14-Ch Mode</Mode>\n   <ID>$i2</ID>\n   <Name>".$q($nm)."</Name>\n   <Universe>0</Universe>\n   <Address>".($ad - 1)."</Address>\n   <Channels>14</Channels>\n  </Fixture>\n";
-foreach (LP_SIDES as [$i2, $nm, $ad]) $fix .= "  <Fixture>\n   <Manufacturer>Cameo</Manufacturer>\n   <Model>CLMPAR3</Model>\n   <Mode>21 Channel</Mode>\n   <ID>$i2</ID>\n   <Name>".$q($nm)."</Name>\n   <Universe>0</Universe>\n   <Address>".($ad - 1)."</Address>\n   <Channels>21</Channels>\n  </Fixture>\n";
+foreach (LP_SIDES as [$i2, $nm, $ad, ]) $fix .= "  <Fixture>\n   <Manufacturer>Cameo</Manufacturer>\n   <Model>CLMPAR3</Model>\n   <Mode>21 Channel</Mode>\n   <ID>$i2</ID>\n   <Name>".$q($nm)."</Name>\n   <Universe>0</Universe>\n   <Address>".($ad - 1)."</Address>\n   <Channels>21</Channels>\n  </Fixture>\n";
 $fix .= "  <Fixture>\n   <Manufacturer>Generic</Manufacturer>\n   <Model>Generic</Model>\n   <Mode>Generic</Mode>\n   <ID>".LP_RAGE[0]."</ID>\n   <Name>".$q(LP_RAGE[1])."</Name>\n   <Universe>0</Universe>\n   <Address>".(LP_RAGE[2] - 1)."</Address>\n   <Channels>6</Channels>\n  </Fixture>\n";
 foreach ([['LED-barer', LP_BARS], ['Moving heads', LP_HEADS]] as $gi => [$gn, $gl]) $fix .= '  <FixtureGroup ID="'.$gi.'">'."\n   <Name>$gn</Name>\n".'   <Size X="4" Y="1"/>'."\n".implode('', array_map(fn($f, $n) => '   <Head X="'.$n.'" Y="0" Fixture="'.$f[0].'">0</Head>'."\n", $gl, array_keys($gl)))."  </FixtureGroup>\n";
 $titel = $job ? job_title($job).' '.dk((string)$job['dato'], false) : 'Standard';

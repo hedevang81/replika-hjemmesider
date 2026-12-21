@@ -265,7 +265,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     flash('Røg-niveauerne er gemt – hent lysprogrammet igen på den bærbare (start "REPLIKA lys").'); go('t=admin#roegniv');
   }
   if ($a === 'sidelys' && is_admin()) {
-    $sd = ['par' => ($_POST['par'] ?? '') === '34' ? '34' : '12', 'sv' => max(0, min(100, (int)($_POST['sv'] ?? 45))), 'sf' => max(0, min(100, (int)($_POST['sf'] ?? 55)))];
+    $sd = ['parV' => ($_POST['parV'] ?? '') === '34' ? '34' : '12', 'parH' => ($_POST['parH'] ?? '') === '12' ? '12' : '34', 'sv' => max(0, min(100, (int)($_POST['sv'] ?? 45))), 'sf' => max(0, min(100, (int)($_POST['sf'] ?? 55)))];
     locked(function () use ($sd) { $L = load('lysopsaetning'); $L['side'] = $sd; save('lysopsaetning', $L); });
     flash('Sidelyset er gemt – hent lysprogrammet igen på den bærbare (start "REPLIKA lys").'); go('t=admin#sidelys');
   }
@@ -778,11 +778,12 @@ var save=function(){try{sessionStorage.setItem(k,n.scrollLeft)}catch(e){}};n.add
     <?php foreach (array_slice($PL, 0, 40) as $x): ?><tr><td><?= h(date('j/n H:i', strtotime($x['t']))) ?></td><td><?= h(fornavn($x['u'])) ?></td><td><?= h($x['titel']) ?></td><td><?= h(implode(' · ', array_map('push_kode_tekst', (array)$x['svar']))) ?></td></tr><?php endforeach; ?>
     </table></div><?php else: ?><p class="muted small">Ingen push sendt, siden loggen blev slået til (21/12 2026).</p><?php endif; ?>
     <p class="muted small">"leveret" betyder, at Apple/Google har modtaget beskeden. Kommer den alligevel ikke frem, så tjek Fokus/notifikationer for Backstage i telefonens indstillinger. Påmindelser sendes som mail til dem, hvor push ikke blev leveret.</p></details>
-  <?php $SDL = array_merge(['par' => '12', 'sv' => 45, 'sf' => 55], (array)(load('lysopsaetning')['side'] ?? [])); ?>
+  <?php $SDL = array_merge(['parV' => '12', 'parH' => '34', 'sv' => 45, 'sf' => 55], (array)(load('lysopsaetning')['side'] ?? [])); ?>
   <details class="card" id="sidelys"><summary><b>💡 Sidelys (CLMPAR3)</b> <span class="muted small">– varmt lys på Christina og Kim</span></summary>
-    <p class="muted small">Sidelyset står på linje med sceneforkanten, og barerne er vendt, så de 4 spots sidder forfra og bagud. De 2 forreste spots giver altid varmt hvidt på sangerne (på kryds), de 2 bagerste kører sangens farver. Hvis det er de bagerste spots, der lyser hvidt, så skift "Forreste spots" og hent lysprogrammet igen. Adresser: venstre 78, højre 57 (21 kanaler).</p>
+    <p class="muted small">Sidelyset står på linje med sceneforkanten, og barerne er vendt, så de 4 spots sidder forfra og bagud. De 2 forreste spots giver altid varmt hvidt på sangerne (på kryds), de 2 bagerste kører sangens farver. Hvis det er de bagerste spots, der lyser hvidt på en af siderne, så skift den sides "hvide spots" og hent lysprogrammet igen. Adresser: venstre 78, højre 57 (21 kanaler).</p>
     <form method="post"><?= csrf_field() ?><input type="hidden" name="a" value="sidelys"><div class="grid3">
-      <div><label>Forreste spots (mod dansegulvet)</label><select name="par"><option value="12"<?= $SDL['par'] === '12' ? ' selected' : '' ?>>Spot 1 og 2</option><option value="34"<?= $SDL['par'] === '34' ? ' selected' : '' ?>>Spot 3 og 4</option></select></div>
+      <div><label>Venstre sidelys – hvide spots</label><select name="parV"><option value="12"<?= $SDL['parV'] === '12' ? ' selected' : '' ?>>Spot 1 og 2</option><option value="34"<?= $SDL['parV'] === '34' ? ' selected' : '' ?>>Spot 3 og 4</option></select></div>
+      <div><label>Højre sidelys – hvide spots</label><select name="parH"><option value="12"<?= $SDL['parH'] === '12' ? ' selected' : '' ?>>Spot 1 og 2</option><option value="34"<?= $SDL['parH'] === '34' ? ' selected' : '' ?>>Spot 3 og 4</option></select></div>
       <div><label>Varmt hvidt på sangerne (%)</label><input type="number" min="0" max="100" name="sv" value="<?= (int)$SDL['sv'] ?>"></div>
       <div><label>Farver på de bagerste spots (%)</label><input type="number" min="0" max="100" name="sf" value="<?= (int)$SDL['sf'] ?>"></div></div>
       <p><button class="btn sm">Gem sidelys</button></p></form></details>
