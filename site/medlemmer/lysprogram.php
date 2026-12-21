@@ -115,7 +115,7 @@ function lp_coll(string $name, string $path, array $fs): int {
 }
 // Sikkert bevægelsesområde for moving heads (måles på bagbroen og gemmes i Backstage under Admin).
 // Opad til lodret er tilladt (fx søjler lige op), men aldrig bagud mod bandet/væggen.
-$BOX = array_merge(['pv' => 90, 'ph' => 165, 'to' => 60, 'tn' => 120], array_map('intval', (array)(load('lysopsaetning')['box'] ?? [])));
+$BOX = array_merge(['pv' => 209, 'ph' => 162, 'to' => 182, 'tn' => 195], array_map('intval', (array)(load('lysopsaetning')['box'] ?? [])));
 function lp_x(float $f): int { global $BOX; return (int)round($BOX['pv'] + max(0, min(1, $f)) * ($BOX['ph'] - $BOX['pv'])); }   // 0 = venstre, 1 = højre
 function lp_y(float $f): int { global $BOX; return (int)round($BOX['to'] + max(0, min(1, $f)) * ($BOX['tn'] - $BOX['to'])); }   // 0 = øverst, 1 = nederst
 function lp_efx(string $name, string $algo, float $fw, float $fh, float $fy = 0.5, int $dur = 4000, array $offs = [0, 0, 0, 0], array $dirs = ['Forward', 'Forward', 'Forward', 'Forward']): int {

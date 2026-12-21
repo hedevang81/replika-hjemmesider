@@ -770,7 +770,7 @@ var save=function(){try{sessionStorage.setItem(k,n.scrollLeft)}catch(e){}};n.add
   <p class="row"><a class="btn" href="?ret=foresp">+ Ny forespørgsel</a><a class="btn sec" href="?ret=ny">+ Nyt bekræftet job</a><a class="btn sec" href="?t=admin&opdater=1">Hent kalendere igen</a></p>
   <details class="card" id="adresser"><summary><b>🏠 Hjemmeadresser (til kørsel i Regnskab)</b> <span class="muted small">– kun synlige for admin og den enkelte</span></summary>
     <form method="post"><?= csrf_field() ?><input type="hidden" name="a" value="adresser"><?php foreach ($MEDLEMMER as $u => $m): ?><label><?= h($m['navn']) ?></label><input name="adr[<?= h($u) ?>]" value="<?= h($U[$u]['adresse'] ?? '') ?>"><?php endforeach; ?><p><button class="btn sm">Gem adresser</button></p></form></details>
-  <?php $BX = array_merge(['pv' => 90, 'ph' => 165, 'to' => 60, 'tn' => 120], (array)(load('lysopsaetning')['box'] ?? [])); ?>
+  <?php $BX = array_merge(['pv' => 209, 'ph' => 162, 'to' => 182, 'tn' => 195], (array)(load('lysopsaetning')['box'] ?? [])); ?>
   <?php $PL = array_reverse(load('push-log')); $PA = load('push'); ?>
   <details class="card" id="pushlog"><summary><b>📲 Push – status og log</b> <span class="muted small">– hvem har push, og blev beskederne leveret</span></summary>
     <p class="small"><?php foreach ($MEDLEMMER as $u => $n): $k = count($PA[$u] ?? []); ?><?= h(fornavn($u)) ?>: <?= $k ? '✓ '.$k.' enhed'.($k > 1 ? 'er' : '') : '<span class="muted">ingen</span>' ?> &nbsp; <?php endforeach; ?></p>
@@ -792,8 +792,8 @@ var save=function(){try{sessionStorage.setItem(k,n.scrollLeft)}catch(e){}};n.add
     <form method="post"><?= csrf_field() ?><input type="hidden" name="a" value="lysbox"><div class="grid3">
       <div><label>Pan – yderst til venstre (ud mod salen)</label><input type="number" min="0" max="255" name="pv" value="<?= (int)$BX['pv'] ?>"></div>
       <div><label>Pan – yderst til højre (ud mod salen)</label><input type="number" min="0" max="255" name="ph" value="<?= (int)$BX['ph'] ?>"></div>
-      <div><label>Tilt – lige op (lodret, aldrig bagud)</label><input type="number" min="0" max="255" name="to" value="<?= (int)$BX['to'] ?>"></div>
-      <div><label>Tilt – lavest (ud over publikum)</label><input type="number" min="0" max="255" name="tn" value="<?= (int)$BX['tn'] ?>"></div></div>
+      <div><label>Tilt – højest (højt ud mod salen, aldrig bagud)</label><input type="number" min="0" max="255" name="to" value="<?= (int)$BX['to'] ?>"></div>
+      <div><label>Tilt – lavest (gulvet lige foran scenen)</label><input type="number" min="0" max="255" name="tn" value="<?= (int)$BX['tn'] ?>"></div></div>
       <p><button class="btn sm">Gem område</button></p></form></details>
   <?php $OPS = load('lysopsaetning'); $NV = array_replace([1 => [20, 2, 75], 2 => [25, 3, 60], 3 => [35, 5, 45], 4 => [50, 6, 30], 5 => [65, 8, 25]], (array)($OPS['niv'] ?? [])); $EK = array_replace(['Middel' => [20, 3, 30], 'Meget' => [35, 5, 15]], (array)($OPS['eks'] ?? [])); ?>
   <details class="card" id="roegniv"><summary><b>💨 Røg-niveauer</b> <span class="muted small">– hvor meget røgmaskinen giver på hvert niveau</span></summary>
