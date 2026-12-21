@@ -59,13 +59,29 @@ function push_send_one(array $sub, array $msg): int {
 }
 /* Send til et medlem på alle dets enheder. */
 function rpm_push(string $user, string $title, string $body, string $url = '', array $extra = []): int {
-  $all = load('push'); $subs = $all[$user] ?? []; if (!$subs) return 0;
-  $ok = 0; $keep = [];
+  $all = load('push'); $subs = $all[$user] ?? []; if (!$subs) { push_log($user, $title, ['ingen enheder']); return 0; }
+  $ok = 0; $keep = []; $koder = [];
   foreach ($subs as $s) {
     try { $c = push_send_one($s, ['title' => $title, 'body' => $body, 'url' => $url] + $extra); } catch (Throwable $e) { $c = 0; }
     if ($c >= 200 && $c < 300) $ok++;
+    $koder[] = $c.' '.push_enhed($s);
     if ($c !== 404 && $c !== 410) $keep[] = $s;
   }
   if (count($keep) !== count($subs)) locked(function () use ($user, $keep) { $A = load('push'); $A[$user] = $keep; save('push', $A); });
+  push_log($user, $title, $koder);
   return $ok;
+}
+
+/* Log over push-forsøg (seneste 300), så man kan se, hvorfor en besked endte som mail. */
+function push_enhed(array $s): string {
+  $ua = (string)($s['enhed'] ?? ''); $h = (string)parse_url((string)($s['endpoint'] ?? ''), PHP_URL_HOST);
+  $d = str_contains($ua, 'iPhone') ? 'iPhone' : (str_contains($ua, 'iPad') ? 'iPad' : (str_contains($ua, 'Android') ? 'Android' : (str_contains($ua, 'Mac') ? 'Mac' : (str_contains($ua, 'Windows') ? 'Windows' : 'enhed'))));
+  return '('.$d.(str_contains($h, 'apple') ? ', Apple' : (str_contains($h, 'google') ? ', Google' : (str_contains($h, 'mozilla') ? ', Mozilla' : ''))).')';
+}
+function push_log(string $user, string $title, array $koder): void {
+  try { locked(function () use ($user, $title, $koder) { $L = load('push-log'); $L[] = ['t' => date('c'), 'u' => $user, 'titel' => mb_substr($title, 0, 80), 'svar' => $koder]; save('push-log', array_slice($L, -300)); }); } catch (Throwable $e) {}
+}
+function push_kode_tekst(string $k): string {
+  $n = (int)$k;
+  return $k === 'ingen enheder' ? 'ingen telefon tilmeldt' : ($n >= 200 && $n < 300 ? 'leveret' : ($n === 404 || $n === 410 ? 'tilmelding udløbet – fjernet' : ($n === 403 ? 'afvist (nøgle)' : ($n === 0 ? 'ingen forbindelse' : 'fejl')))).' – '.$k;
 }
