@@ -200,12 +200,16 @@ function lp_sang(array $s, string $path, int $bpmFra = 0): array {   // $bpmFra:
   $master = (int)round(min(75, (int)($l['v'] ?: 75)) / 100 * 255 * $niveau / 100);
   $hdim = 255;   // moving heads kører altid fuld styrke – kun LED-barerne dæmpes
   $looks = [];
-  foreach ($cols as $n => $c) { $vals = [];
-    foreach (LP_BARS as $bi => [$fx]) $vals[] = [$fx, lp_bar(LP_C[$t === 'Fuld' ? $cols[($n + $bi) % count($cols)] : $c], $master)];
-    foreach (LP_HEADS as $hi => [$fx]) { $hc = lp_head($cols[($n + $hi + 1) % count($cols)]); $vals[] = [$fx, lp_hv(($l['m'] === 'Spot' && $hi !== 1) ? 0 : $hdim, $hc)]; }
-    foreach (LP_SIDES as $si => [$fx, , , $sd]) $vals[] = [$fx, lp_side(null, lp_head($cols[($n + $si) % count($cols)]), (int)$SIDE['sf'], $sd)];
+  // Fuld: hvert taktslag skifter lyset tydeligt – barerne blinker skiftevis (forreste/bagerste), heads pulserer, farven skifter
+  $pulser = $t === 'Fuld' ? [0, 1] : [-1];
+  foreach ($cols as $n => $c) foreach ($pulser as $p) { $vals = [];
+    foreach (LP_BARS as $bi => [$fx]) { $bl = ($p < 0 || $bi % 2 === $p) ? $master : (int)round($master * 0.15);
+      $vals[] = [$fx, lp_bar(LP_C[$t === 'Fuld' ? $cols[($n + $bi) % count($cols)] : $c], $bl)]; }
+    foreach (LP_HEADS as $hi => [$fx]) { $hc = lp_head($cols[($n + $hi + 1) % count($cols)]);
+      $hd = ($l['m'] === 'Spot' && $hi !== 1) ? 0 : (($p < 0 || $hi % 2 === $p) ? $hdim : 70); $vals[] = [$fx, lp_hv($hd, $hc)]; }
+    foreach (LP_SIDES as $si => [$fx, , , $sd]) $vals[] = [$fx, lp_side(null, lp_head($cols[($n + $si + max(0, $p)) % count($cols)]), (int)$SIDE['sf'], $sd)];
     $rc = lp_head($c); $vals[] = [LP_RAGE[0], [1 => 255, 2 => $rc[0], 3 => $rc[1], 4 => $rc[2]]];
-    $looks[] = lp_scene($titel.' – farve '.($n + 1), $path.'/Farver', $vals, $t === 'Fuld' ? 0 : 1500); }
+    $looks[] = lp_scene($titel.' – farve '.($n + 1).($p > 0 ? 'b' : ''), $path.'/Farver', $vals, $t === 'Fuld' ? 0 : 1500); }
   $bpm = $bpmFra ?: lp_bpm($s);
   if ($t === 'Fuld') { $look = lp_chaser($titel.' – lys (Fuld)', $path, $looks, 0, (int)round(60000 / $bpm)); $fuld[] = $look; }
   elseif ($t === 'Blød') $look = lp_chaser($titel.' – lys (Blød)', $path, $looks, 2500, 5000);
