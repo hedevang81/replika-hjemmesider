@@ -81,7 +81,7 @@ if (!$job || ($job['type'] ?? '') !== 'Unplugged') $lister[] = ['Partyband – S
 if ($unplTpl && (!$job || ($job['type'] ?? '') !== 'Unplugged')) $lister[] = ['Unplugged', lp_entries((string)($SAET[$unplTpl['id']] ?? ''), $byKey)];
 
 /* ---------- Byggeklodser ---------- */
-$X = []; $fid = 0; $fuld = [];
+$X = []; $fid = 0; $fuld = []; $forrige = [];
 $q = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES | ENT_XML1, 'UTF-8');
 function lp_farver(string $f): array {
   $f = mb_strtolower(trim($f));
@@ -212,6 +212,8 @@ function lp_sang(array $s, string $path, int $bpmFra = 0): array {   // $bpmFra:
   if ($t === 'Fuld') { $barStil = [1, 3, 4][$hs % 3]; $headStil = 1 + $hs % 2; $sideStil = 1 + intdiv($hs, 3) % 2; }      // festsange: striber/halve/prikker, heads i flere farver
   elseif ($t === 'Fast') { $barStil = [2, 1][$hs % 2]; $headStil = $hs % 2 ? 2 : 0; $sideStil = 1; }                        // faste looks: rolige mønstre
   else { $barStil = [0, 2][$hs % 2]; $headStil = 0; $sideStil = 0; }                                                         // rolige sange: hele/halve barer, heads samlet
+  global $forrige; if (($forrige['bar'] ?? -1) === $barStil) $barStil = $t === 'Fuld' ? [1, 3, 4][(array_search($barStil, [1, 3, 4], true) + 1) % 3] : ($barStil === 0 ? 2 : 0);   // nyt barmønster ift. forrige sang
+  $forrige['bar'] = $barStil;
   $K = count($cols); $cf = fn($i) => $cols[(($i % $K) + $K) % $K];
   $pulser = $t === 'Fuld' ? [0, 1] : [-1];
   foreach ($cols as $n => $c) foreach ($pulser as $p) { $vals = []; $pp = max(0, $p);
@@ -242,6 +244,9 @@ function lp_sang(array $s, string $path, int $bpmFra = 0): array {   // $bpmFra:
     $mv = $bpm >= 125 ? ['Kryds', 'Cirkel', 'Vifte'][$hs % 3] : ['Sweep', 'Bølger', 'Vifte'][$hs % 3];
   elseif ($t !== 'Fuld' && in_array($mv, ['Rolig', 'Søjler', 'Ingen', ''], true))             // rolige sange: langsom, men forskellig bevægelse
     $mv = ['Rolig', 'Søgelys', 'Publikum-rolig'][$hs % 3];
+  global $forrige; $alt = $t === 'Fuld' ? ($bpm >= 125 ? ['Kryds', 'Cirkel', 'Vifte', 'Sweep'] : ['Sweep', 'Bølger', 'Vifte', 'Kryds']) : ['Rolig', 'Søgelys', 'Publikum-rolig', 'Publikum'];
+  if (($forrige['mv'] ?? '') === $mv) foreach ($alt as $a) if ($a !== $mv && isset($MOV[$a])) { $mv = $a; break; }   // aldrig samme bevægelse to sange i træk
+  $forrige['mv'] = $mv;
   $parts = [$GRUND, $look, $MOV[$mv] ?? $MOV['Rolig']]; if (isset($REKS[$l['r']])) $parts[] = $REKS[$l['r']];
   $note = $l['p'].' · '.$t.(isset($REKS[$l['r']]) ? ' · 💨 ekstra røg ('.mb_strtolower((string)$l['r']).')' : (($roegMaks && in_array($l['r'], ['Middel', 'Meget'], true)) ? ' · 💨 røg: '.mb_strtolower((string)$l['r']).' (i hånden)' : '')).($l['x'] ? ' – '.$l['x'] : '');
   return $lavet[$k] = [lp_coll($titel, $path, $parts), $note];
