@@ -124,8 +124,10 @@ function lp_y(float $f): int { global $BOX; return (int)round($BOX['to'] + max(0
 function lp_efx(string $name, string $algo, float $fw, float $fh, float $fy = 0.5, int $dur = 4000, array $offs = [0, 0, 0, 0], array $dirs = ['Forward', 'Forward', 'Forward', 'Forward']): int {
   global $X, $fid, $q, $BOX; $i = $fid++;
   $fy = max($fh / 2, min(1 - $fh / 2, $fy));   // hold hele figuren inde i området
-  $w = (int)floor(abs($BOX['ph'] - $BOX['pv']) / 2 * $fw); $h = (int)floor(abs($BOX['tn'] - $BOX['to']) / 2 * $fh);
-  $xoff = lp_x(0.5); $yoff = lp_y($fy);
+  // Bevægelser må gå fra helt op mod loftet til lige ned (udvidet ift. det kalibrerede område for faste positioner)
+  $vo = (int)($BOX['vo'] ?? ($BOX['to'] - 17)); $vn = (int)($BOX['vn'] ?? ($BOX['tn'] + 20));
+  $w = (int)floor(abs($BOX['ph'] - $BOX['pv']) / 2 * $fw); $h = (int)floor(abs($vn - $vo) / 2 * $fh);
+  $xoff = lp_x(0.5); $yoff = (int)round($vo + $fy * ($vn - $vo));
   $s = ' <Function ID="'.$i.'" Type="EFX" Name="'.$q($name).'" Path="Moving heads">'."\n";
   foreach (LP_HEADS as $n => [$fx]) $s .= "  <Fixture>\n   <ID>$fx</ID>\n   <Head>0</Head>\n   <Mode>0</Mode>\n   <Direction>{$dirs[$n]}</Direction>\n   <StartOffset>{$offs[$n]}</StartOffset>\n  </Fixture>\n";
   $s .= "  <PropagationMode>Parallel</PropagationMode>\n".'  <Speed FadeIn="0" FadeOut="0" Duration="'.$dur.'"/>'."\n  <Direction>Forward</Direction>\n  <RunOrder>Loop</RunOrder>\n  <Algorithm>$algo</Algorithm>\n  <Width>$w</Width>\n  <Height>$h</Height>\n  <Rotation>0</Rotation>\n  <StartOffset>0</StartOffset>\n  <IsRelative>0</IsRelative>\n";
