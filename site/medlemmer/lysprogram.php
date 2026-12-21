@@ -85,7 +85,7 @@ $X = []; $fid = 0; $fuld = [];
 $q = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES | ENT_XML1, 'UTF-8');
 function lp_farver(string $f): array {
   $f = mb_strtolower(trim($f));
-  $faste = ['replika' => ['lilla', 'gul'], 'flerfarvet' => ['magenta', 'cyan', 'gul', 'grøn'], 'blå' => ['blå', 'dyb blå'], 'rød' => ['rød', 'orange'], 'varm hvid' => ['varm hvid', 'rav']];
+  $faste = ['replika' => ['neon pink', 'gul'], 'flerfarvet' => ['magenta', 'cyan', 'gul', 'grøn'], 'blå' => ['blå', 'dyb blå'], 'rød' => ['rød', 'orange'], 'varm hvid' => ['varm hvid', 'rav']];
   if (isset($faste[$f])) return $faste[$f];
   $out = [];
   foreach (preg_split('/\s*[\/,+&]\s*|\s+og\s+/u', $f) as $p) { $p = trim($p); if ($p === '') continue;
@@ -166,7 +166,7 @@ $UV = lp_scene('UV-øjeblik', 'Effekter', array_merge($alleBar(lp_bar([0, 0, 0, 
 // Strobe (hold S): moving heads strober med deres egen kanal; LED-barerne (ingen strobe-kanal i 36-kanals tilstand) giver et hvidt blitz-hit
 $STROBE = lp_scene('Strobe', 'Effekter', array_merge($alleBar(lp_bar([0, 0, 0, 255, 0, 0], $m75, true)), array_map(fn($h) => [$h[0], lp_hv(255, [0, 0, 0, 255]) + [12 => 120]], LP_HEADS)));
 // Pauselys: alt dæmpet til ca. 28 %, roligt – vælges pr. job (standard blå) og kan skiftes i QLC+
-$PT = ['Blå' => ['blå', 'dyb blå'], 'Varm' => ['rav', 'varm gul'], 'REPLIKA' => ['lilla', 'gul']];
+$PT = ['Blå' => ['blå', 'dyb blå'], 'Varm' => ['rav', 'varm gul'], 'REPLIKA' => ['neon pink', 'gul']];
 $PAUSER = [];
 $lpPause = function (string $pn, string $suf) use ($PT, $MOV) { $pc = $PT[$pn]; $pd = 72; $vals = [];
   foreach (LP_BARS as $bi => [$fx]) $vals[] = [$fx, lp_bar(LP_C[$pc[$bi % 2]], $pd)];
@@ -282,7 +282,7 @@ $i = 0; foreach ($cue as $navn => $ch) { [$x, $w] = $cueW[$i] ?? [10, 300];
 $btn = function (array &$to, string $cap, int $f, int $x, int $y, string $act, string $bg, string $key, int $w = 150, int $h = 70) use (&$wid, $q, $app, $argb) {
   $to[] = '<Button Caption="'.$q($cap).'" ID="'.(++$wid).'" Icon="">'."\n".'<WindowState Visible="True" X="'.$x.'" Y="'.$y.'" Width="'.$w.'" Height="'.$h.'"/>'."\n".$app($argb($bg), $argb($bg === 'c9a400' ? '000000' : 'ffffff'))."\n".'<Function ID="'.$f.'"/>'."\n<Action>$act</Action>\n<Key>$key</Key>\n".'<Intensity Adjust="False">100</Intensity>'."\n</Button>"; };
 // Pause og UV ligger i samme "solo"-gruppe som sætlisterne: de sætter sangens lys på pause (fortsæt med Enter/Play)
-$px = 10; foreach (['Blå' => ['1c3f8a', 'P'], 'Varm' => ['8a5a12', 'O'], 'REPLIKA' => ['5a2a8a', 'I']] as $pn => [$pbg, $pk]) { $btn($S, 'Pause – '.$pn.' ('.$pk.')'.($pn === $pauseFarve ? ' ★' : ''), $PAUSER[$pn], $px, 465, 'Toggle', $pbg, $pk, 180); $px += 186; }
+$px = 10; foreach (['Blå' => ['1c3f8a', 'P'], 'Varm' => ['8a5a12', 'O'], 'REPLIKA' => ['b0186f', 'I']] as $pn => [$pbg, $pk]) { $btn($S, 'Pause – '.$pn.' ('.$pk.')'.($pn === $pauseFarve ? ' ★' : ''), $PAUSER[$pn], $px, 465, 'Toggle', $pbg, $pk, 180); $px += 186; }
 $btn($S, 'UV-øjeblik (U)', $UV, 568, 465, 'Toggle', '4b1f8a', 'U', 180);
 $btn($S, 'Test område', $TEST, 754, 465, 'Toggle', '23404f', 'F12', 196);
 $btn($S, '🌈 Lysshow – alle farver (D)', $DEMO, 10, 545, 'Toggle', '1f6f4a', 'D', 940, 60);
