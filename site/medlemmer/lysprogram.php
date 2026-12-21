@@ -23,7 +23,7 @@ const LP_RAGE = [8, 'Røgmaskine Rage 1000LED', 243];   // 6 kanaler: røg, mast
 const LP_SIDES = [[9, 'Sidelys venstre (CLMPAR3)', 78, 'V'], [10, 'Sidelys højre (CLMPAR3)', 57, 'H']];   // Cameo CLMPAR3, 21 kanaler (4 spots × RGBW)
 // Kanaler pr. lampe
 function lp_uhvid(array $c): array { $w = (int)($c[3] ?? 0); if ($w > 0 && $c[0] + $c[1] + $c[2] === 0) { $c[0] = $c[1] = $c[2] = (int)round($w * 0.6); } $c[3] = 0; return $c; }   // LED-barerne bruger ikke den hvide LED (for skarp) – rent hvidt blandes af RGB
-function lp_bar(array $c6, int $lvl, bool $hvid = false): array { global $SIDE; if (!$hvid) $c6 = lp_uhvid($c6); $lvl = (int)round($lvl * max(10, min(100, (int)($SIDE['bar'] ?? 30))) / 100); $v = []; for ($sec = 0; $sec < 6; $sec++) foreach ($c6 as $k => $x) $v[$sec * 6 + $k] = (int)round($x * $lvl / 255); return $v; }   // samme farve i alle 6 sektioner
+function lp_bar(array $c6, int $lvl, bool $hvid = false): array { global $SIDE; if (!$hvid) $c6 = lp_uhvid($c6); $lvl = (int)round($lvl * max(10, min(100, (int)($SIDE['bar'] ?? 10))) / 100); $v = []; for ($sec = 0; $sec < 6; $sec++) foreach ($c6 as $k => $x) $v[$sec * 6 + $k] = (int)round($x * $lvl / 255); return $v; }   // samme farve i alle 6 sektioner
 function lp_hv(int $dim, array $rgbw): array { return [5 => $dim, 6 => $rgbw[0], 7 => $rgbw[1], 8 => $rgbw[2], 9 => $rgbw[3]]; }   // MH-100: 5 dimmer, 6–9 RGBW
 function lp_side(?int $forPct, ?array $bagRgbw, int $bagPct = 0, string $side = 'V'): array {   // forreste 2 spots: varmt hvidt på sangerne – bagerste 2: farve
   global $SIDE; $v = [0 => 0, 1 => 255, 2 => 0, 19 => 0, 20 => 0];
@@ -66,7 +66,7 @@ $roegRum = (string)($rum['roeg'] ?? 'Lille'); if ($roegRum === 'Normal' || $roeg
 $pauseFarve = in_array($rum['pause'] ?? '', ['Blå', 'Varm', 'REPLIKA'], true) ? $rum['pause'] : 'Blå';
 $OPS = load('lysopsaetning');
 $NIV = array_replace([1 => [20, 2, 75], 2 => [25, 3, 60], 3 => [35, 5, 45], 4 => [50, 6, 30], 5 => [65, 8, 25]], array_map(fn($a) => array_map('intval', (array)$a), (array)($OPS['niv'] ?? [])));   // [ydelse %, sek. tændt, hvert sek.]
-$SIDE = array_merge(['parV' => '34', 'parH' => '12', 'sv' => 32, 'sf' => 55, 'bar' => 30], (array)($OPS['side'] ?? []));   // sidelys: hvilket spot-par er forrest, % varmt hvidt på sangerne, % farver
+$SIDE = array_merge(['parV' => '34', 'parH' => '12', 'sv' => 32, 'sf' => 55, 'bar' => 10], (array)($OPS['side'] ?? []));   // sidelys: hvilket spot-par er forrest, % varmt hvidt på sangerne, % farver
 $EKS = array_replace(['Middel' => [20, 3, 30], 'Meget' => [35, 5, 15]], array_map(fn($a) => array_map('intval', (array)$a), (array)($OPS['eks'] ?? [])));   // [+ydelse %, sek. tændt, hvert sek.]
 $lister = [];
 if ($job) {
