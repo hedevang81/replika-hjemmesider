@@ -27,7 +27,7 @@ function lp_hv(int $dim, array $rgbw): array { return [5 => $dim, 6 => $rgbw[0],
 function lp_side(?int $forPct, ?array $bagRgbw, int $bagPct = 0, string $side = 'V'): array {   // forreste 2 spots: varmt hvidt på sangerne – bagerste 2: farve
   global $SIDE; $v = [0 => 0, 1 => 255, 2 => 0, 19 => 0, 20 => 0];
   $front = ($SIDE['par'.$side] ?? '12') === '34' ? [2, 3] : [0, 1]; $bag = array_values(array_diff([0, 1, 2, 3], $front));
-  if ($forPct !== null) foreach ($front as $sp) { $f = $forPct / 100; foreach ([255, 95, 25, 255] as $k => $x) $v[3 + $sp * 4 + $k] = (int)round($x * $f); }
+  if ($forPct !== null) foreach ($front as $sp) { $f = $forPct / 100; foreach ([255, 95, 25, 0] as $k => $x) $v[3 + $sp * 4 + $k] = (int)round($x * $f); }
   if ($bagRgbw !== null) foreach ($bag as $sp) foreach ($bagRgbw as $k => $x) $v[3 + $sp * 4 + $k] = (int)round($x * $bagPct / 100);
   return $v;
 }
@@ -65,7 +65,7 @@ $roegRum = (string)($rum['roeg'] ?? 'Lille'); if ($roegRum === 'Normal' || $roeg
 $pauseFarve = in_array($rum['pause'] ?? '', ['Blå', 'Varm', 'REPLIKA'], true) ? $rum['pause'] : 'Blå';
 $OPS = load('lysopsaetning');
 $NIV = array_replace([1 => [20, 2, 75], 2 => [25, 3, 60], 3 => [35, 5, 45], 4 => [50, 6, 30], 5 => [65, 8, 25]], array_map(fn($a) => array_map('intval', (array)$a), (array)($OPS['niv'] ?? [])));   // [ydelse %, sek. tændt, hvert sek.]
-$SIDE = array_merge(['parV' => '34', 'parH' => '12', 'sv' => 20, 'sf' => 55, 'bar' => 30], (array)($OPS['side'] ?? []));   // sidelys: hvilket spot-par er forrest, % varmt hvidt på sangerne, % farver
+$SIDE = array_merge(['parV' => '34', 'parH' => '12', 'sv' => 32, 'sf' => 55, 'bar' => 30], (array)($OPS['side'] ?? []));   // sidelys: hvilket spot-par er forrest, % varmt hvidt på sangerne, % farver
 $EKS = array_replace(['Middel' => [20, 3, 30], 'Meget' => [35, 5, 15]], array_map(fn($a) => array_map('intval', (array)$a), (array)($OPS['eks'] ?? [])));   // [+ydelse %, sek. tændt, hvert sek.]
 $lister = [];
 if ($job) {
